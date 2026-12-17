@@ -84,3 +84,12 @@ Further readings in the code (please confirm):
 * **Photo deletion failure** leaves `photoDeletedAt` empty and keeps the `GSI3` entry for the sweeper, and counts `PhotoDeleteFailed`.
 * **Metrics** are emitted for the `api-checks` rows of 19.3 through `bk/metrics.py` (Powertools single metrics, dimensions `env` and `demo`).
 
+## Demo presets and forbidden wording (step 7)
+
+* **Presets file (12.12.1).** `bk/presets/demo-presets.2026-12-17.1.json` holds `version` and `items`, each with `presetId`, `roomProfile`, `declaredSources`, `watch` and `fastForwardTarget`, taken from the table only. Agreed with Bharath:
+  * `fastForwardTarget` is `"02:00"` for the two night presets and `"END_OF_SHOWER"` for the bathroom. `END_OF_SHOWER` is a constant chosen from the table's words "end of shower"; 12.12.1 names no value.
+  * `watch` has `mode`, `simStartLocal`, `simEndLocal` and `intervalMin` for night presets, and `mode` `SHOWER` with `showerMin` 15 for the bathroom. The table gives no start time for the bathroom, so `simStartLocal` is left out there on purpose.
+  * `titleTextId` and `photoPath` (14.9) are not stored. **Phase 2:** `api-watches` derives `photoPath` from `presetId` (`/demo/{presetId}.jpg`), and Hari defines the title text ids.
+  * "Demo data is flagged" means that every preset room name starts with `Demo: ` (as in the table). The file has no `demo` field. **Phase 2:** sets the `demo` flag on watch records.
+* **Forbidden wording (11.6).** `backend/tests/textlib/test_forbidden_wording.py` scans `en.json` and `hi.json` for the listed terms (whole words, case-insensitive). "safe" is allowed only in the three ids named in 11.6; the other terms still apply to those ids. The entry-words scan covers `TXT_RESCUE_*`, `TXT_EMAIL_*` and `TXT_SMS_*` except `TXT_RESCUE_DO_NOT_ENTER`. A "word" is not touched by a letter on either side, so `mg/m3` is caught and `unsafe` is not.
+
