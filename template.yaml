@@ -1,0 +1,1044 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Band Kamra base stack (blueprint 20.1). Phase 1 resources only; workflow, watch, ack, rescue and notifier resources are added in Phase 2.
+
+Parameters:
+  Env:
+    Type: String
+    AllowedValues: [dev, prod]
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: 'http://localhost:5173'
+    Description: Browser origins allowed by API CORS and the photos bucket CORS (SSM api/allowedOrigins).
+  OpsEmail:
+    Type: String
+    Default: ''
+    Description: Email address subscribed to the ops SNS topic. Empty means no subscription.
+  EmailDomain:
+    Type: String
+    Default: ''
+    Description: Sender domain for the SES identity. Empty means no SES identity resource (address-level SES only).
+  EmailFromAddress:
+    Type: String
+    Default: ''
+    Description: Verified SES sender address (SSM alerts/email/fromAddress). Empty means the parameter is not created.
+  AppBaseUrl:
+    Type: String
+    Default: ''
+    Description: Public base URL of the web app, used to build invite links (api-account APP_BASE_URL). Empty until the frontend host exists.
+  ReservedConcurrency:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[0-9]*$'
+    Description: Reserved concurrency for api-checks and api-account (blueprint 7.2 says 50). Empty means no reservation, which works on a new account whose concurrency limit is low.
+  ModelPrimary:
+    Type: String
+    Default: in.anthropic.claude-haiku-4-5-20251001-v1:0
+    AllowedPattern: '^in\..+'
+    ConstraintDescription: Must be an in. inference profile id (blueprint 6.2).
+  ModelSecondary:
+    Type: String
+    Default: in.anthropic.claude-sonnet-5
+    AllowedPattern: '^in\..+'
+    ConstraintDescription: Must be an in. inference profile id (blueprint 6.2). UNVERIFIED (U1); set equal to ModelPrimary if not invocable.
+
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+  IsDev: !Equals [!Ref Env, dev]
+  HasOpsEmail: !Not [!Equals [!Ref OpsEmail, '']]
+  HasEmailDomain: !Not [!Equals [!Ref EmailDomain, '']]
+  HasEmailFromAddress: !Not [!Equals [!Ref EmailFromAddress, '']]
+  HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, '']]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    Tracing: Active
+    Layers:
+      - !Ref SharedLayer
+    Environment:
+      Variables:
+        ENV: !Ref Env
+        TABLE_NAME: !Ref MainTable
+        CONFIG_PATH: !Sub '/bk/${Env}/'
+        KMS_KEY_ARN: !GetAtt KmsKey.Arn
+        POWERTOOLS_METRICS_NAMESPACE: BandKamra
+        LOG_LEVEL: INFO
+
+Resources:
+  # ---------------------------------------------------------------- KMS
+  KmsKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub 'Band Kamra ${Env} key: table SSE, photos SSE, address field encryption, SecureString'
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          # Delegates to IAM, so each function role below gets its kms:* actions from its own policy.
+          - Sid: EnableIamPolicies
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: AllowUseThroughDynamoDbS3AndSsm
+            Effect: Allow
+            Principal:
+              AWS: '*'
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+              - kms:CreateGrant
+            Resource: '*'
+            Condition:
+              StringEquals:
+                'kms:CallerAccount': !Ref AWS::AccountId
+                'kms:ViaService':
+                  - !Sub 'dynamodb.${AWS::Region}.amazonaws.com'
+                  - !Sub 's3.${AWS::Region}.amazonaws.com'
+                  - !Sub 'ssm.${AWS::Region}.amazonaws.com'
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: kms}
+
+  KmsAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/bk-${Env}'
+      TargetKeyId: !Ref KmsKey
+
+  # ------------------------------------------------------------ Cognito
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'bk-${Env}-users'
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      MfaConfiguration: OPTIONAL
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - {Name: verified_email, Priority: 1}
+      UserPoolTags:
+        app: band-kamra
+        env: !Ref Env
+        component: cognito
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub 'bk-${Env}-web'
+      GenerateSecret: false
+      # SRP only (blueprint 16.1). Dev additionally allows admin password auth so tools/smoke_check.sh can obtain a token.
+      ExplicitAuthFlows: !If
+        - IsDev
+        - [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH, ALLOW_ADMIN_USER_PASSWORD_AUTH]
+        - [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders: [COGNITO]
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 90
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: days
+
+  DemoGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: demo
+      Description: Demo mode users (blueprint 12.12); membership granted by an operator only
+
+  # ----------------------------------------------------------- HTTP API
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apigw/bk-${Env}'
+      RetentionInDays: 14
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: http-api
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowMethods: [GET, POST, PUT, DELETE]
+        AllowHeaders: [Authorization, Content-Type, Idempotency-Key, If-None-Match]
+        ExposeHeaders: [ETag]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
+      # routeKey (not the raw path) is logged so invite codes in paths never reach the logs; no bodies, no headers except User-Agent (17.3).
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","requestTime":"$context.requestTime","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength","responseLatencyMs":"$context.responseLatency","integrationErrorMessage":"$context.integrationErrorMessage","userAgent":"$context.identity.userAgent"}'
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+              audience:
+                - !Ref UserPoolClient
+
+  # ----------------------------------------------------------- DynamoDB
+  MainTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub 'bk-${Env}-main'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: PK, AttributeType: S}
+        - {AttributeName: SK, AttributeType: S}
+        - {AttributeName: GSI1PK, AttributeType: S}
+        - {AttributeName: GSI1SK, AttributeType: S}
+        - {AttributeName: GSI2PK, AttributeType: S}
+        - {AttributeName: GSI2SK, AttributeType: S}
+        - {AttributeName: GSI3PK, AttributeType: S}
+        - {AttributeName: GSI3SK, AttributeType: S}
+      KeySchema:
+        - {AttributeName: PK, KeyType: HASH}
+        - {AttributeName: SK, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - {AttributeName: GSI1PK, KeyType: HASH}
+            - {AttributeName: GSI1SK, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+        - IndexName: GSI2
+          KeySchema:
+            - {AttributeName: GSI2PK, KeyType: HASH}
+            - {AttributeName: GSI2SK, KeyType: RANGE}
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [status, mode, startAt]
+        - IndexName: GSI3
+          KeySchema:
+            - {AttributeName: GSI3PK, KeyType: HASH}
+            - {AttributeName: GSI3SK, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !GetAtt KmsKey.Arn
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: dynamodb}
+
+  # ------------------------------------------------------------------ S3
+  PhotosBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'bk-${Env}-photos-${AWS::AccountId}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt KmsKey.Arn
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [POST]
+            AllowedOrigins: !Ref AllowedOrigins
+            AllowedHeaders: ['*']
+            MaxAge: 600
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePhotos
+            Status: Enabled
+            Prefix: u/
+            ExpirationInDays: 1
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: s3-photos}
+
+  PhotosBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotosBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt PhotosBucket.Arn
+              - !Sub '${PhotosBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  # ------------------------------------------------------ Ops SNS topic
+  OpsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'bk-${Env}-ops'
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: ops-topic}
+
+  OpsTopicEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasOpsEmail
+    Properties:
+      TopicArn: !Ref OpsTopic
+      Protocol: email
+      Endpoint: !Ref OpsEmail
+
+  # ---------------------------------------------------------------- SES
+  SesIdentity:
+    Type: AWS::SES::EmailIdentity
+    Condition: HasEmailDomain
+    Properties:
+      EmailIdentity: !Ref EmailDomain
+
+  # -------------------------------------------------------- Shared layer
+  SharedLayer:
+    Type: AWS::Serverless::LayerVersion
+    Metadata:
+      BuildMethod: python3.12
+      BuildArchitecture: arm64
+    Properties:
+      LayerName: !Sub 'bk-${Env}-shared'
+      Description: bk-shared (blueprint 7.1)
+      ContentUri: backend/layers/shared/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [arm64]
+      RetentionPolicy: Retain
+
+  # ------------------------------------------------------- api-checks
+  ApiChecksRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
+      Policies:
+        - PolicyName: api-checks
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Photos
+                Effect: Allow
+                Action: [s3:GetObject, s3:DeleteObject]
+                Resource: !Sub '${PhotosBucket.Arn}/u/*'
+              # Not in blueprint 7.3: the presigned POST is signed with this role, so it needs PutObject or every upload is refused.
+              - Sid: PresignedPostSigner
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${PhotosBucket.Arn}/u/*'
+              - Sid: BedrockInferenceProfilesInOnly
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:Converse]
+                Resource:
+                  - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelPrimary}'
+                  - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelSecondary}'
+              - Sid: BedrockFoundationModelsViaThoseProfiles
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:Converse]
+                Resource:
+                  - !Sub
+                    - 'arn:aws:bedrock:ap-south-1::foundation-model/${Fm}'
+                    - Fm: !Select [1, !Split ['in.', !Ref ModelPrimary]]
+                  - !Sub
+                    - 'arn:aws:bedrock:ap-south-2::foundation-model/${Fm}'
+                    - Fm: !Select [1, !Split ['in.', !Ref ModelPrimary]]
+                  - !Sub
+                    - 'arn:aws:bedrock:ap-south-1::foundation-model/${Fm}'
+                    - Fm: !Select [1, !Split ['in.', !Ref ModelSecondary]]
+                  - !Sub
+                    - 'arn:aws:bedrock:ap-south-2::foundation-model/${Fm}'
+                    - Fm: !Select [1, !Split ['in.', !Ref ModelSecondary]]
+                Condition:
+                  ArnEquals:
+                    'bedrock:InferenceProfileArn':
+                      - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelPrimary}'
+                      - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelSecondary}'
+              - Sid: Table
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                  - dynamodb:TransactWriteItems
+                Resource:
+                  - !GetAtt MainTable.Arn
+                  - !Sub '${MainTable.Arn}/index/GSI3'
+              - Sid: Key
+                Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              # Not in blueprint 7.3: config.py reads SSM (7.1). The VAPID private key stays notifier-only.
+              - Sid: ConfigRead
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/*'
+              - Sid: NoVapidPrivateKey
+                Effect: Deny
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/push/vapidPrivateKey'
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: api-checks}
+
+  ApiChecksLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-api-checks'
+      RetentionInDays: 14
+
+  ApiChecksFn:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiChecksLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-api-checks'
+      CodeUri: backend/functions/api_checks/
+      Handler: app.handler
+      MemorySize: 1024
+      Timeout: 28
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiChecksRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: api-checks
+          PHOTO_BUCKET: !Ref PhotosBucket
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: api-checks
+      Events:
+        CreateCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/checks}
+        ManualCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/checks/manual}
+        ListChecks:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/checks}
+        GetCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: '/v1/checks/{checkId}'}
+        DeleteCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/checks/{checkId}'}
+        AnalyzeCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/checks/{checkId}/analyze'}
+        AnswerCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/checks/{checkId}/answers'}
+        AfterFixCheck:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/checks/{checkId}/after-fix'}
+        GetTimeline:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: '/v1/checks/{checkId}/timeline'}
+        ListRooms:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/rooms}
+        PutRoom:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: PUT, Path: '/v1/rooms/{roomId}'}
+        DeleteRoom:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/rooms/{roomId}'}
+
+  # ------------------------------------------------------ api-account
+  ApiAccountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
+      Policies:
+        - PolicyName: api-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Table
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:BatchGetItem
+                  - dynamodb:BatchWriteItem
+                  - dynamodb:TransactWriteItems
+                Resource:
+                  - !GetAtt MainTable.Arn
+                  - !Sub '${MainTable.Arn}/index/*'
+              - Sid: PhotosDelete
+                Effect: Allow
+                Action: s3:DeleteObject
+                Resource: !Sub '${PhotosBucket.Arn}/u/*'
+              - Sid: PhotosList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt PhotosBucket.Arn
+                Condition:
+                  StringLike:
+                    's3:prefix': 'u/*'
+              - Sid: Schedules
+                Effect: Allow
+                Action: scheduler:DeleteSchedule
+                Resource: !Sub 'arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/bk-${Env}/*'
+              # states:StopExecution on the NightWatch state machine is added in Phase 2 when that resource exists.
+              # AdminListGroupsForUser is not in blueprint 7.3: PUT /v1/contacts/{contactSub}/test must check the contact's group (14.7).
+              - Sid: UserPool
+                Effect: Allow
+                Action: [cognito-idp:AdminDeleteUser, cognito-idp:AdminListGroupsForUser]
+                Resource: !GetAtt UserPool.Arn
+              - Sid: Key
+                Effect: Allow
+                Action: [kms:Encrypt, kms:Decrypt]
+                Resource: !GetAtt KmsKey.Arn
+              # Not in blueprint 7.3: config.py reads SSM (7.1). The VAPID private key stays notifier-only.
+              - Sid: ConfigRead
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/*'
+              - Sid: NoVapidPrivateKey
+                Effect: Deny
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/push/vapidPrivateKey'
+      Tags:
+        - {Key: app, Value: band-kamra}
+        - {Key: env, Value: !Ref Env}
+        - {Key: component, Value: api-account}
+
+  ApiAccountLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-api-account'
+      RetentionInDays: 14
+
+  ApiAccountFn:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiAccountLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-api-account'
+      CodeUri: backend/functions/api_account/
+      Handler: app.handler
+      MemorySize: 256
+      Timeout: 15
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiAccountRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: api-account
+          PHOTO_BUCKET: !Ref PhotosBucket
+          USER_POOL_ID: !Ref UserPool
+          APP_BASE_URL: !Ref AppBaseUrl
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: api-account
+      Events:
+        GetMe:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/me}
+        PutMe:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: PUT, Path: /v1/me}
+        DeleteMe:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: /v1/me}
+        PutAlertChannels:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: PUT, Path: /v1/me/alert-channels}
+        CreateInvite:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/invites}
+        GetInvite:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: '/v1/invites/{code}'}
+        AcceptInvite:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/invites/{code}/accept'}
+        ListContacts:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/contacts}
+        DeleteContact:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/contacts/{contactSub}'}
+        PutContactTest:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: PUT, Path: '/v1/contacts/{contactSub}/test'}
+        ListWatching:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/watching}
+        DeleteWatching:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/watching/{ownerSub}'}
+        PostPushSubscription:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/push/subscriptions}
+        DeletePushSubscription:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/push/subscriptions/{subId}'}
+        PostPushReceipt:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /v1/push/receipts
+            Auth: {Authorizer: NONE}
+        GetPublicConfig:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /v1/config/public
+            Auth: {Authorizer: NONE}
+
+  # ------------------------------------------------ SSM configuration (19.4)
+  # The VAPID keys (push/vapidPublicKey, push/vapidPrivateKey) and the DLT values are created by deploy scripts, not here.
+  ParamModelPrimary:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/model/primary'
+      Type: String
+      Value: !Ref ModelPrimary
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamModelSecondary:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/model/secondary'
+      Type: String
+      Value: !Ref ModelSecondary
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamModelResidencyPolicy:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/model/residencyPolicy'
+      Type: String
+      Value: 'INDIA_ONLY'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamVisionPromptVersion:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/vision/promptVersion'
+      Type: String
+      Value: 'vision-prompt.2026-12-17.1'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamVisionTotalBudgetMs:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/vision/totalBudgetMs'
+      Type: String
+      Value: '24000'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamEngineRulesVersion:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/engine/rulesVersion'
+      Type: String
+      Value: 'co-rules.2026-12-17.2'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamEngineTimelineModelVersion:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/engine/timelineModelVersion'
+      Type: String
+      Value: 'vent-timeline.2026-12-17.1'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamLimitsChecksPerDay:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/limits/checksPerDay'
+      Type: String
+      Value: '20'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamLimitsAcksPer10Min:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/limits/acksPer10Min'
+      Type: String
+      Value: '30'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamLimitsInvitesPerDay:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/limits/invitesPerDay'
+      Type: String
+      Value: '10'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamLimitsRoomsPerUser:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/limits/roomsPerUser'
+      Type: String
+      Value: '5'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamLimitsDemoChecksPerDay:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/limits/demoChecksPerDay'
+      Type: String
+      Value: '30'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamAfterFixMaxParentAgeHours:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/afterFix/maxParentAgeHours'
+      Type: String
+      Value: '12'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamAfterFixMaxDepth:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/afterFix/maxDepth'
+      Type: String
+      Value: '5'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/pingTimeoutSec'
+      Type: String
+      Value: '180'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchSecondPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/secondPingTimeoutSec'
+      Type: String
+      Value: '120'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchFamilyTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/familyTimeoutSec'
+      Type: String
+      Value: '180'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchBuddyTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/buddyTimeoutSec'
+      Type: String
+      Value: '300'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchRealertRounds:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/realertRounds'
+      Type: String
+      Value: '3'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchRealertEverySec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/realertEverySec'
+      Type: String
+      Value: '120'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamWatchClosureTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/watch/closureTimeoutSec'
+      Type: String
+      Value: '7200'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamShowerDefaultMin:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/shower/defaultMin'
+      Type: String
+      Value: '15'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamShowerPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/shower/pingTimeoutSec'
+      Type: String
+      Value: '120'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamShowerSecondPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/shower/secondPingTimeoutSec'
+      Type: String
+      Value: '60'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamPushEndpointHostAllowlist:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/push/endpointHostAllowlist'
+      Type: StringList
+      Value: 'fcm.googleapis.com,*.push.apple.com,updates.push.services.mozilla.com,*.notify.windows.com'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamApiAllowedOrigins:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/api/allowedOrigins'
+      Type: StringList
+      Value: !Join [',', !Ref AllowedOrigins]
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamCostMonthlyBudgetUsd:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/cost/monthlyBudgetUsd'
+      Type: String
+      Value: '25'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamAlertsEmailEnabled:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/alerts/email/enabled'
+      Type: String
+      Value: 'true'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamAlertsSmsEnabled:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/alerts/sms/enabled'
+      Type: String
+      Value: 'false'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamRescueMaxTtlSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/rescue/maxTtlSec'
+      Type: String
+      Value: '43200'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamRescueAfterCloseSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/rescue/afterCloseSec'
+      Type: String
+      Value: '1800'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamCheckinSpokenListenSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/checkin/spokenListenSec'
+      Type: String
+      Value: '20'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoClockRate:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/clockRate'
+      Type: String
+      Value: '60'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/pingTimeoutSec'
+      Type: String
+      Value: '10'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingSecondPingTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/secondPingTimeoutSec'
+      Type: String
+      Value: '8'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingFamilyTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/familyTimeoutSec'
+      Type: String
+      Value: '8'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingBuddyTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/buddyTimeoutSec'
+      Type: String
+      Value: '20'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingRealertEverySec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/realertEverySec'
+      Type: String
+      Value: '10'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingRealertRounds:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/realertRounds'
+      Type: String
+      Value: '1'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoTimingClosureTimeoutSec:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/timing/closureTimeoutSec'
+      Type: String
+      Value: '300'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamDemoPresetVersion:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/demo/presetVersion'
+      Type: String
+      Value: 'demo-presets.2026-12-17.1'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  ParamAlertsEmailFromAddress:
+    Type: AWS::SSM::Parameter
+    Condition: HasEmailFromAddress
+    Properties:
+      Name: !Sub '/bk/${Env}/alerts/email/fromAddress'
+      Type: String
+      Value: !Ref EmailFromAddress
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+Outputs:
+  ApiBaseUrl:
+    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  PhotosBucketName:
+    Value: !Ref PhotosBucket
+  TableName:
+    Value: !Ref MainTable

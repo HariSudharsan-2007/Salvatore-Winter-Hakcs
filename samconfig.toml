@@ -1,0 +1,33 @@
+version = 0.1
+
+[dev.global.parameters]
+stack_name = "bk-dev"
+region = "ap-south-1"
+
+[dev.build.parameters]
+cached = true
+parallel = true
+
+[dev.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+s3_prefix = "bk-dev"
+tags = "app=band-kamra env=dev"
+parameter_overrides = "Env=dev AllowedOrigins=http://localhost:5173"
+
+[prod.global.parameters]
+stack_name = "bk-prod"
+region = "ap-south-1"
+
+[prod.build.parameters]
+cached = true
+parallel = true
+
+[prod.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+s3_prefix = "bk-prod"
+tags = "app=band-kamra env=prod"
+parameter_overrides = "Env=prod AllowedOrigins=http://localhost:5173 ReservedConcurrency=50"
