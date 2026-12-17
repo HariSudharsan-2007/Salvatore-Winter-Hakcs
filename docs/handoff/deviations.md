@@ -30,6 +30,21 @@ Kept in step with blueprint v3.1. Each item names the blueprint section it touch
 * Read-only SSM on `/bk/{env}/*` for `api-checks` and `api-account`, with an explicit deny on `push/vapidPrivateKey` (`config.py`, 7.1).
 * `cognito-idp:AdminListGroupsForUser` for `api-account` (`PUT /v1/contacts/{contactSub}/test` checks the contact's group).
 
-## Open questions
+## Phase 2 contract for the notifier (approved)
 
-* **`POST /v1/push/receipts` (14.7, 15.2).** The request carries `deliveryId` and `receiptToken`, but `DELIVERY` is keyed `WATCH#{watchId}/DELIVERY#{deliveryId}` and has no index. The route is **not implemented** until this is settled. Proposal: the notifier (Phase 2) mints `deliveryId` as `{watchId}/{dlv_...}`, matching the SES tag `deliveryRef`.
+* **`deliveryId` in push payloads and `POST /v1/push/receipts` (14.6, 14.7, 15.2).** `DELIVERY` is keyed `WATCH#{watchId}/DELIVERY#{deliveryId}` and the receipt request has no `watchId`, so the notifier must put `deliveryId = "{watchId}/{dlv_...}"` in the push payload (the same form as the SES tag `deliveryRef`). The `DELIVERY` item itself keeps SK `DELIVERY#{dlv_...}`. The receipt route validates `^wch_<26>/dlv_<26>$` (400 otherwise), compares `sha256(receiptToken)` with `DELIVERY.receiptTokenHash`, sets `deliveredObservedAt` once, and returns 204 for unknown or non-matching ids. The `PushReceiptObserved` metric (19.3) is not emitted yet.
+## Engine readings where the blueprint text is silent (10.3, 10.4, 10.7, 10.11)
+
+Each is the cautious reading; none changes a vector E1 to E24. Please confirm or correct.
+
+* **Declaration merge.** A declared type that matches several vision facts of that type upgrades all of them to `USER_CONFIRMED` (10.3 says "the vision fact").
+* **Contradiction rule.** A `TAPED_WINDOW`, `BLOCKED_VENTILATOR` or `COVERED_VENT` indicator counts only at confidence >= 0.40, the same threshold as `sealing`.
+* **`ELECTRIC_GEYSER`.** Recorded as a fact but ignored by `FI-R1` and `FI-R2` (10.2 says "recorded only", and `FI-R1` says "any electric source").
+* **`ACT_RETAKE_IF_MISIDENTIFIED` (10.3).** Added when `coLevel` is `CRITICAL` or `HIGH` and a present combustion fact still has origin `VISION` with status `VISUAL_DETECTED` or `VISUAL_POSSIBLE`. It sits just before `ACT_GET_CO_ALARM`.
+* **Carry-forward.** One carried fact per parent `sourceType`; if the parent had several, the one that is inside and active (the worst case) supplies location and activity. `carriedFacts` is the parent's present CO facts as stored in its assessment.
+* **Answer round.** Answers are checked against the questions the same input asks without answers (anything else is `ANSWER_NOT_EXPECTED`). After any answer round `questions` is empty and `provisional` is false, so unanswered questions are not asked again (10.7).
+* **`INCONCLUSIVE` (10.5 step 1).** Decided only by the observation, declarations and manual facts, as written. A child image that is unusable with nothing declared is `INCONCLUSIVE` even when facts were carried forward.
+* **`TXT_NOTE_NOT_VISIBLE` (9.4)** is not emitted: its condition is the same as `TXT_NOTE_NO_SOURCE_VISIBLE`. **`TXT_RETAKE_*` (9.7)** ids are not defined in the blueprint and are left to `api-checks`.
+* **`compare()`** takes optional `parent_check_id` (default `None`) because the blueprint signature has no ids; `api-checks` supplies it.
+* **Engine errors.** `EngineInputError` maps to `VALIDATION_FAILED` and `AnswerNotExpected` to `ANSWER_NOT_EXPECTED` in `api-checks`.
+

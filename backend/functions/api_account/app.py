@@ -576,6 +576,35 @@ def delete_push_subscription(req: Request):
     return response(204)
 
 
+# --------------------------------------------------------------------------- push receipts
+RECEIPT_SCHEMA = _schema(
+    {
+        "deliveryId": {"type": "string", "pattern": "^wch_[0-9A-Za-z]{26}/dlv_[0-9A-Za-z]{26}$"},
+        "receiptToken": {"type": "string", "minLength": 1, "maxLength": 128},
+    },
+    ["deliveryId", "receiptToken"],
+)
+
+
+def post_push_receipt(req: Request):
+    """deliveryId is `{watchId}/{dlv_...}` (Phase 2 contract, docs/handoff/deviations.md). Unknown ids still return 204."""
+    body = req.json()
+    validate_body(RECEIPT_SCHEMA, body)
+    watch_id, delivery_id = body["deliveryId"].split("/", 1)
+    try:
+        db.update_item(
+            db.watch_pk(watch_id),
+            f"DELIVERY#{delivery_id}",
+            UpdateExpression="SET deliveredObservedAt = :now",
+            ConditionExpression="receiptTokenHash = :h AND attribute_not_exists(deliveredObservedAt)",
+            ExpressionAttributeValues={":now": now_iso(), ":h": sha256_hex(body["receiptToken"])},
+        )
+    except ClientError as exc:
+        if not db.is_conditional_failure(exc):
+            raise
+    return response(204)
+
+
 # --------------------------------------------------------------------------- public config
 def get_public_config(req: Request):
     return ok(
@@ -703,10 +732,10 @@ ROUTES = {
     "DELETE /v1/watching/{ownerSub}": delete_watching,
     "POST /v1/push/subscriptions": post_push_subscription,
     "DELETE /v1/push/subscriptions/{subId}": delete_push_subscription,
+    "POST /v1/push/receipts": post_push_receipt,
     "GET /v1/config/public": get_public_config,
 }
-# POST /v1/push/receipts (public) is added once the deliveryId lookup question is settled.
-PUBLIC_ROUTES = {"GET /v1/config/public"}
+PUBLIC_ROUTES = {"GET /v1/config/public", "POST /v1/push/receipts"}
 
 
 @handle

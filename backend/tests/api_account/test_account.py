@@ -193,3 +193,25 @@ def test_delete_account(make_client, aws):
     keys = [o["Key"] for o in boto3.client("s3").list_objects_v2(Bucket="bk-dev-photos").get("Contents", [])]
     assert keys == ["u/owner1/chk_2.jpg"]
     assert friend.call("DELETE /v1/me")["json"] == {"deleted": True}  # idempotent
+
+
+def test_push_receipts(app):
+    from api_account_app import post_push_receipt  # noqa: F401 - route is public
+    import json
+    from bk.ids import sha256_hex
+
+    wid, did = "wch_" + "0" * 26, "dlv_" + "1" * 26
+    db.put_item({"PK": f"WATCH#{wid}", "SK": f"DELIVERY#{did}", "receiptTokenHash": sha256_hex("tok")})
+
+    def call(body):
+        event = {"routeKey": "POST /v1/push/receipts", "body": json.dumps(body), "requestContext": {"requestId": "r"}}
+        return app.handler(event, None)
+
+    assert call({"deliveryId": f"{wid}/{did}", "receiptToken": "wrong"})["statusCode"] == 204
+    assert "deliveredObservedAt" not in db.get_item(f"WATCH#{wid}", f"DELIVERY#{did}")
+    assert call({"deliveryId": f"{wid}/{did}", "receiptToken": "tok"})["statusCode"] == 204
+    first = db.get_item(f"WATCH#{wid}", f"DELIVERY#{did}")["deliveredObservedAt"]
+    assert call({"deliveryId": f"{wid}/{did}", "receiptToken": "tok"})["statusCode"] == 204
+    assert db.get_item(f"WATCH#{wid}", f"DELIVERY#{did}")["deliveredObservedAt"] == first
+    assert call({"deliveryId": "wch_" + "9" * 26 + "/" + did, "receiptToken": "tok"})["statusCode"] == 204
+    assert call({"deliveryId": did, "receiptToken": "tok"})["statusCode"] == 400
