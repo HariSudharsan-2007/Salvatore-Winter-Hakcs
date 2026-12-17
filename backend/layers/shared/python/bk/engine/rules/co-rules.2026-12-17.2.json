@@ -1,0 +1,95 @@
+{
+  "rulesVersion": "co-rules.2026-12-17.2",
+  "rulesStatus": "PROVISIONAL",
+  "vision": {
+    "detectThreshold": 0.70,
+    "possibleThreshold": 0.40,
+    "windowThreshold": 0.70,
+    "exhaustThreshold": 0.70,
+    "ventilatorOpenThreshold": 0.70,
+    "ventilatorBlockedThreshold": 0.40,
+    "sealingThreshold": 0.40,
+    "roomSizeThreshold": 0.70,
+    "fireExposureThreshold": 0.40
+  },
+  "groups": {
+    "CHARCOAL_ANGITHI": "SOLID_FUEL",
+    "WOOD_FIRE": "SOLID_FUEL",
+    "KEROSENE_HEATER": "HEATER_FUEL",
+    "GAS_HEATER": "HEATER_FUEL",
+    "OTHER_COMBUSTION": "HEATER_FUEL",
+    "GAS_GEYSER": "GEYSER_FUEL",
+    "GAS_STOVE": "COOKING_FUEL"
+  },
+  "electricGroups": {
+    "ELECTRIC_ROOM_HEATER": "ELECTRIC_HEAT",
+    "OTHER_ELECTRIC_HEATER": "ELECTRIC_HEAT",
+    "ELECTRIC_GEYSER": "NONE"
+  },
+  "groupSeverityOrder": ["SOLID_FUEL", "HEATER_FUEL", "GEYSER_FUEL", "COOKING_FUEL"],
+  "questionOrder": ["Q_SOURCE_PRESENT", "Q_SOURCE_USE_TONIGHT", "Q_SOURCE_LOCATION", "Q_WINDOW_OPEN_TONIGHT"],
+  "maxQuestions": 3,
+  "criticalRules": {
+    "CO-C1": {"group": "SOLID_FUEL", "actions": ["ACT_NO_FIRE_IN_SLEEPING_ROOM", "ACT_SYMPTOMS_LEAVE_CALL_112"]},
+    "CO-C2": {"group": "HEATER_FUEL", "actions": ["ACT_HEATER_OFF_BEFORE_SLEEP", "ACT_REMOVE_SEALING", "ACT_KEEP_WINDOW_OPEN", "ACT_SYMPTOMS_LEAVE_CALL_112"], "onlyIfSealing": ["ACT_REMOVE_SEALING"]},
+    "CO-C3": {"group": "GEYSER_FUEL", "actions": ["ACT_BATHROOM_VENTILATION", "ACT_USE_SHOWER_MODE", "ACT_SYMPTOMS_LEAVE_CALL_112"]},
+    "CO-C4": {"group": "COOKING_FUEL", "actions": ["ACT_STOVE_OFF", "ACT_KEEP_WINDOW_OPEN", "ACT_SYMPTOMS_LEAVE_CALL_112"]}
+  },
+  "scoredRules": {
+    "CO-R1": {"points": 50, "actions": ["ACT_NO_FIRE_IN_SLEEPING_ROOM"]},
+    "CO-R2": {"points": 45, "actions": ["ACT_HEATER_OFF_BEFORE_SLEEP"]},
+    "CO-R3": {"points": 45, "actions": ["ACT_BATHROOM_VENTILATION", "ACT_USE_SHOWER_MODE"]},
+    "CO-R4": {"points": 35, "actions": ["ACT_STOVE_OFF"]},
+    "CO-R5": {"points": 15, "actions": ["ACT_KEEP_WINDOW_OPEN"]},
+    "CO-R6": {"points": 15, "actions": ["ACT_REMOVE_SEALING"]},
+    "CO-R7": {"points": 10, "actions": []},
+    "CO-R8": {"points": 5, "actions": [], "noteIds": ["TXT_NOTE_SEVERAL_SLEEPERS"], "minOccupants": 3}
+  },
+  "mitigations": {
+    "CO-M1": {"points": -15},
+    "CO-M2": {"points": -10}
+  },
+  "levels": {"highAt": 60, "moderateAt": 30, "scoreMin": 0, "scoreMax": 100},
+  "floors": {
+    "CO-F1": {"requiresAnyOf": ["CO-R1", "CO-R2", "CO-R3", "CO-R4"], "minLevel": "MODERATE"},
+    "CO-F2": {"requiresAnyOf": ["CO-R1"], "minLevel": "HIGH"}
+  },
+  "fireRules": {
+    "FI-R1": {"fireLevel": "HIGH", "actions": ["ACT_HEATER_CLEARANCE"]},
+    "FI-R2": {"fireLevel": "ADVISORY", "actions": ["ACT_HEATER_CLEARANCE"]}
+  },
+  "actionOrder": {
+    "first": "ACT_SYMPTOMS_LEAVE_CALL_112",
+    "last": "ACT_GET_CO_ALARM",
+    "retakeIfMisidentified": "ACT_RETAKE_IF_MISIDENTIFIED"
+  },
+  "notes": {
+    "inconclusive": "TXT_NOTE_INCONCLUSIVE",
+    "noSourceVisible": "TXT_NOTE_NO_SOURCE_VISIBLE"
+  },
+  "disclaimerIds": [
+    "TXT_DISCLAIMER_PHOTO_NO_CO",
+    "TXT_DISCLAIMER_CO_INVISIBLE",
+    "TXT_DISCLAIMER_NO_GUARANTEE",
+    "TXT_DISCLAIMER_FOLLOW_OFFICIAL"
+  ],
+  "questionTextIds": {
+    "Q_SOURCE_PRESENT": "TXT_Q_SOURCE_PRESENT_{sourceType}",
+    "Q_SOURCE_USE_TONIGHT": "TXT_Q_USE_TONIGHT_{sourceType}",
+    "Q_SOURCE_LOCATION": "TXT_Q_LOCATION",
+    "Q_WINDOW_OPEN_TONIGHT": "TXT_Q_WINDOW_OPEN_TONIGHT",
+    "Q_SOURCE_REMOVED": "TXT_Q_SOURCE_REMOVED_{sourceType}"
+  },
+  "compare": {
+    "levelOrder": ["LOWER_OBSERVED", "MODERATE", "HIGH", "CRITICAL"],
+    "headlines": {
+      "notComparable": "TXT_CMP_NOT_COMPARABLE",
+      "provisional": "TXT_CMP_PROVISIONAL",
+      "hazardRemains": "TXT_CMP_HAZARD_REMAINS",
+      "higher": "TXT_CMP_HIGHER",
+      "same": "TXT_CMP_SAME",
+      "lowerObserved": "TXT_CMP_LOWER_OBSERVED",
+      "lowerStillRisk": "TXT_CMP_LOWER_STILL_RISK"
+    }
+  }
+}
