@@ -1,4 +1,4 @@
-"""Read the English texts that blueprint v3.1 states for the library ids (11.1 to 11.5, 12.13 rescue table)."""
+"""Read the English texts that blueprint v3.1 states for the library ids (11.1 to 11.5, the comparison headlines, the rescue table)."""
 import re
 from pathlib import Path
 
@@ -18,6 +18,8 @@ def blueprint_texts() -> dict:
             found[cells[3].strip("`")] = cells[1]
         elif len(cells) == 3 and re.fullmatch(r"`TXT_FIRE_[A-Z]+`", cells[2]):  # 11.1 fireLevel table
             found[cells[2].strip("`")] = cells[1]
+        elif len(cells) == 3 and re.fullmatch(r"`TXT_CMP_[A-Z_]+`", cells[1]):  # 11.x comparison headline table
+            found[cells[1].strip("`")] = cells[2]
     section = text.split("## 11.5 Emergency guidance", 1)[1].split("These texts are also used", 1)[0]
     for number, sentence in re.findall(r"^(\d)\. (.+)$", section, re.MULTILINE):
         found[f"TXT_EMERGENCY_{number}"] = sentence.strip()

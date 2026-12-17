@@ -44,5 +44,12 @@
   "TXT_RESCUE_3": "[NEEDS-REVIEW] Knock and call out loudly. Call the person's phone.",
   "TXT_RESCUE_4": "[NEEDS-REVIEW] From outside only, open an outer door or window to let air in, if you can reach it from outside.",
   "TXT_RESCUE_5": "[NEEDS-REVIEW] If you smell gas, do not switch lights on or off and do not use a flame or lighter. Wait for emergency services.",
-  "TXT_WATCH_IS_NOT_A_FIX": "[NEEDS-REVIEW] NightWatch does not make it safe to sleep with this hazard"
+  "TXT_WATCH_IS_NOT_A_FIX": "[NEEDS-REVIEW] NightWatch does not make it safe to sleep with this hazard",
+  "TXT_CMP_NOT_COMPARABLE": "[NEEDS-REVIEW] Could not compare. Take the photo again in good light.",
+  "TXT_CMP_PROVISIONAL": "[NEEDS-REVIEW] Answer the questions to finish the comparison.",
+  "TXT_CMP_HAZARD_REMAINS": "[NEEDS-REVIEW] The critical hazard is still there. Follow the actions before anyone sleeps.",
+  "TXT_CMP_HIGHER": "[NEEDS-REVIEW] The risk looks higher than before.",
+  "TXT_CMP_SAME": "[NEEDS-REVIEW] No change in the observed risk.",
+  "TXT_CMP_LOWER_OBSERVED": "[NEEDS-REVIEW] Lower observed risk than before.",
+  "TXT_CMP_LOWER_STILL_RISK": "[NEEDS-REVIEW] Lower than before, but risk is still observed. Follow the remaining actions."
 }

@@ -92,5 +92,19 @@ Further readings in the code (please confirm):
   * `titleTextId` and `photoPath` (14.9) are not stored. **Phase 2:** `api-watches` derives `photoPath` from `presetId` (`/demo/{presetId}.jpg`), and Hari defines the title text ids.
   * "Demo data is flagged" means that every preset room name starts with `Demo: ` (as in the table). The file has no `demo` field. **Phase 2:** sets the `demo` flag on watch records.
 * **Forbidden wording (11.6).** `backend/tests/textlib/test_forbidden_wording.py` scans `en.json` and `hi.json` for the listed terms (whole words, case-insensitive). "safe" is allowed only in the three ids named in 11.6; the other terms still apply to those ids. The entry-words scan covers `TXT_RESCUE_*`, `TXT_EMAIL_*` and `TXT_SMS_*` except `TXT_RESCUE_DO_NOT_ENTER`. A "word" is not touched by a letter on either side, so `mg/m3` is caught and `unsafe` is not.
-* **Text library drafts.** `en.json` holds the English text that blueprint 11.1 (levels, fire), 11.2 (actions), 11.3 (disclaimers), 11.5 (emergency) and the rescue table give, each marked `[NEEDS-REVIEW]`, and `hi.json` holds `[HI-TODO] ` plus that text. `TXT_WATCH_IS_NOT_A_FIX` uses the quoted sentence of 11.4 exactly (no final full stop in the blueprint). `TXT_CRITICAL_HEADLINE` and `TXT_RESCUE_EXPIRED` are named but have no text in the blueprint, so they are not in the library. The blueprint also gives Latin-script Hindi level labels (11.1); they are not used, per the placeholder rule. A test reads the blueprint tables and fails if a library text differs from them.
+* **Text library drafts.** `en.json` holds the English text that blueprint 11.1 (levels, fire), 11.2 (actions), 11.3 (disclaimers), 11.5 (emergency) and the rescue table give, each marked `[NEEDS-REVIEW]`, and `hi.json` holds `[HI-TODO] ` plus that text. `TXT_WATCH_IS_NOT_A_FIX` uses the quoted sentence of 11.4 exactly (no final full stop in the blueprint). `TXT_CRITICAL_HEADLINE` and `TXT_RESCUE_EXPIRED` are named but have no text in the blueprint, so they are not in the library. The blueprint also gives Latin-script Hindi level labels (11.1); they are not used (decided with Bharath), and `hi.json` keeps the `[HI-TODO]` placeholders. They are input for the native-speaker review (see below). The seven `TXT_CMP_*` comparison headlines are added the same way. A test reads the blueprint tables and fails if a library text differs from them.
+
+## Input for the native-speaker review (Hindi)
+
+Blueprint 11.1 gives these Latin-script Hindi labels for the `coLevel` texts. They are **not** in `hi.json`; the reviewer may take them as a starting point, or replace them.
+
+| Text id | Blueprint 11.1 Hindi label |
+|---|---|
+| `TXT_LEVEL_CRITICAL` | Gambhir khatra: abhi kadam uthaiye |
+| `TXT_LEVEL_HIGH` | Zyada khatra dikha |
+| `TXT_LEVEL_MODERATE` | Madhyam khatra dikha |
+| `TXT_LEVEL_LOWER_OBSERVED` | Kam khatra dikha |
+| `TXT_LEVEL_INCONCLUSIVE` | Is photo se tay nahin ho paya |
+
+Whatever replaces the placeholders must pass the 11.6 scan, which includes the Hindi forbidden terms (`surakshit`, `koi khatra nahin`, `khatra nahin hai`).
 

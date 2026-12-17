@@ -74,11 +74,11 @@ def test_entry_scanner():
 def _backend_ids():
     from bk import textlib_ids as t
     return (list(t.LEVEL_IDS.values()) + list(t.FIRE_LEVEL_IDS.values()) + t.ACTION_IDS + t.DISCLAIMER_IDS
-            + t.EMERGENCY_IDS + t.RESCUE_IDS + sorted(t.SAFE_WORD_ALLOWED_IDS))
+            + t.EMERGENCY_IDS + t.RESCUE_IDS + t.COMPARISON_IDS + sorted(t.SAFE_WORD_ALLOWED_IDS))
 
 
 @pytest.mark.parametrize("name", ["en", "hi"])
-def test_library_holds_every_level_fire_action_disclaimer_emergency_and_rescue_text(name):
+def test_library_holds_every_level_fire_action_disclaimer_emergency_rescue_and_comparison_text(name):
     library = load(name)
     assert [i for i in _backend_ids() if i not in library] == []
     assert SAFE_ALLOWED <= set(library)  # the three ids that 11.6 exempts are really scanned (and only they may say "safe")

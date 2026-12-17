@@ -44,5 +44,12 @@
   "TXT_RESCUE_3": "[HI-TODO] [NEEDS-REVIEW] Knock and call out loudly. Call the person's phone.",
   "TXT_RESCUE_4": "[HI-TODO] [NEEDS-REVIEW] From outside only, open an outer door or window to let air in, if you can reach it from outside.",
   "TXT_RESCUE_5": "[HI-TODO] [NEEDS-REVIEW] If you smell gas, do not switch lights on or off and do not use a flame or lighter. Wait for emergency services.",
-  "TXT_WATCH_IS_NOT_A_FIX": "[HI-TODO] [NEEDS-REVIEW] NightWatch does not make it safe to sleep with this hazard"
+  "TXT_WATCH_IS_NOT_A_FIX": "[HI-TODO] [NEEDS-REVIEW] NightWatch does not make it safe to sleep with this hazard",
+  "TXT_CMP_NOT_COMPARABLE": "[HI-TODO] [NEEDS-REVIEW] Could not compare. Take the photo again in good light.",
+  "TXT_CMP_PROVISIONAL": "[HI-TODO] [NEEDS-REVIEW] Answer the questions to finish the comparison.",
+  "TXT_CMP_HAZARD_REMAINS": "[HI-TODO] [NEEDS-REVIEW] The critical hazard is still there. Follow the actions before anyone sleeps.",
+  "TXT_CMP_HIGHER": "[HI-TODO] [NEEDS-REVIEW] The risk looks higher than before.",
+  "TXT_CMP_SAME": "[HI-TODO] [NEEDS-REVIEW] No change in the observed risk.",
+  "TXT_CMP_LOWER_OBSERVED": "[HI-TODO] [NEEDS-REVIEW] Lower observed risk than before.",
+  "TXT_CMP_LOWER_STILL_RISK": "[HI-TODO] [NEEDS-REVIEW] Lower than before, but risk is still observed. Follow the remaining actions."
 }
