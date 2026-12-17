@@ -3,7 +3,7 @@ import pytest
 
 from bk.engine import compare
 
-from conftest import answer, asked, electric, obs, present_co_facts, run, src
+from factories import answer, asked, electric, obs, present_co_facts, run, src
 
 WIN_OPEN = ("OBSERVED_OPEN", 0.9)
 WIN_CLOSED = ("OBSERVED_CLOSED", 0.9)

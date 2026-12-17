@@ -8,7 +8,7 @@ from bk.engine import AnswerNotExpected, EngineInputError, UnknownRulesVersion, 
 from bk.engine.core import LEVEL_RANK
 from bk.engine.ruleset import RULES_DIR
 
-from conftest import answer, asked, electric, obs, run, src
+from factories import answer, asked, electric, obs, run, src
 
 
 def test_rule_file_is_complete_and_matches_blueprint():
