@@ -342,7 +342,7 @@ Resources:
     Properties:
       LayerName: !Sub 'bk-${Env}-shared'
       Description: bk-shared (blueprint 7.1)
-      ContentUri: backend/layers/shared/
+      ContentUri: backend/layers/shared/python/
       CompatibleRuntimes: [python3.12]
       CompatibleArchitectures: [arm64]
       RetentionPolicy: Retain

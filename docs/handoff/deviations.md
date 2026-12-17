@@ -108,3 +108,7 @@ Blueprint 11.1 gives these Latin-script Hindi labels for the `coLevel` texts. Th
 
 Whatever replaces the placeholders must pass the 11.6 scan, which includes the Hindi forbidden terms (`surakshit`, `koi khatra nahin`, `khatra nahin hai`).
 
+## Build fix (found by `sam build`)
+
+* **Layer path.** `SharedLayer.ContentUri` is now `backend/layers/shared/python/` and `requirements.txt` moved into that folder. With the old path SAM built `python/python/bk/...`, so `import bk` would have failed in every function. The built layer now has `python/bk/` with the rules, schema, prompt, presets and timeline files; checked by importing it under Python 3.12.
+

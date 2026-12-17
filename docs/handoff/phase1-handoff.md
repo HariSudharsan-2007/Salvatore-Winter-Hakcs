@@ -6,7 +6,7 @@
 
 The shared layer, the base stack, `api-account` and `api-checks` are written and covered by 194 passing tests (moto and a fake Bedrock client). Once deployed, a user can sign in, create a room check, upload a photo, and get an assessment (rules `co-rules.2026-12-17.2`) and a ventilation timeline; the photo is deleted in every outcome.
 
-**Not yet proven on AWS:** the template has never been linted or built (`sam` was not available when it was written), and no live Bedrock call has been made. Run `sam validate --lint` and the smoke check first (see Acceptance check).
+**Not yet proven on AWS:** `sam validate --lint` and `sam build` pass (SAM CLI 1.175.0, 2026-12-18) and the built layer imports under Python 3.12, but nothing has been deployed and no live Bedrock call has been made. Run the smoke check first (see Acceptance check).
 
 ## Git
 
@@ -86,7 +86,7 @@ Nothing cut from the Phase 1 scope except what is listed under "Not done". The s
 
 ## Not done, open points
 
-1. **Deploy.** Not deployed; `sam validate --lint` and `sam build` never run. A template error is possible.
+1. **Deploy.** Not deployed. The template lints and builds; whether CloudFormation accepts it (names, limits, IAM) is untested until the first deploy.
 2. **Live Bedrock.** Never called. Unverified: that `ModelPrimary` works in `ap-south-1`, and **U1: `in.anthropic.claude-sonnet-5`** (the default for `ModelSecondary`) exists as an inference profile. Check in the console and correct the parameter if needed.
 3. **Preset photos and two preset fields.** The three photos in `frontend/public/demo/` are not taken yet. Phase 2: `api-watches` derives `photoPath` from `presetId` and Hari defines the `titleTextId` values for `GET /v1/demo/presets` (14.9); neither is in the presets file. `fastForwardTarget` of the bathroom is the constant `END_OF_SHOWER`, and the bathroom `watch` has no `simStartLocal` (12.12.1 gives none). Details in `deviations.md`.
 4. **Latency.** p50 under 8 s (NFR-01) is not measured; the smoke check prints one timing per run.
