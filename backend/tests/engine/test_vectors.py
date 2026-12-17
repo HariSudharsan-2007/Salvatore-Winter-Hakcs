@@ -1,6 +1,4 @@
 """Acceptance vectors E1 to E24 (blueprint 10.9)."""
-import pytest
-
 from bk.engine import compare
 
 from factories import answer, asked, electric, obs, present_co_facts, run, src

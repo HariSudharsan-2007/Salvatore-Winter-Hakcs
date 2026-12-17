@@ -5,5 +5,11 @@
   "TXT_TL_CAPTION_BATH": "In this simple model, after {minutes} minutes the build-up with a 2-inch opening is about {ratio}% of the closed-room curve.",
   "TXT_TL_ILLUSTRATIVE": "This is an illustration from a simple model. It is not a measurement of carbon monoxide.",
   "TXT_TL_NOT_A_FIX": "An opening slows the build-up in this model. It does not make it acceptable to sleep with a burning angithi or heater in the room.",
-  "TXT_TL_PROVISIONAL": "The model's assumptions are provisional and have not been checked by a safety expert."
+  "TXT_TL_PROVISIONAL": "The model's assumptions are provisional and have not been checked by a safety expert.",
+  "TXT_RETAKE_TOO_DARK": "[NEEDS-REVIEW] The photo is too dark. Turn on a light and take it again.",
+  "TXT_RETAKE_BLURRED": "[NEEDS-REVIEW] The photo is blurred. Hold the phone steady and take it again.",
+  "TXT_RETAKE_PARTIAL_VIEW": "[NEEDS-REVIEW] The photo shows only part of the room. Step back and take it again.",
+  "TXT_RETAKE_OBSTRUCTED": "[NEEDS-REVIEW] Something is blocking the view. Move it aside and take the photo again.",
+  "TXT_RETAKE_NOT_A_ROOM": "[NEEDS-REVIEW] This does not look like a room. Take a photo of the room itself.",
+  "TXT_RETAKE_SCREEN_OR_PRINT": "[NEEDS-REVIEW] This looks like a photo of a screen or a print. Take a photo of the real room."
 }

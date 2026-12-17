@@ -7,17 +7,16 @@ import base64
 import os
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import boto3
 from botocore.exceptions import ClientError
 
-from bk import config, db
+from bk import config, db, quota
 from bk.auth import Request, request_from_event, require_demo_group
 from bk.errors import ApiError, handle, response, validate_body
 from bk.ids import sha256_hex
 
-IST = timezone(timedelta(hours=5, minutes=30))  # India has no daylight saving
 INVITE_TTL_SEC = 7 * 86400  # 16.3
 MAX_PUSH_SUBS = 5  # 14.7
 MAX_CONTACTS_PER_ROLE = 3  # 14.2 CONTACT_LIMIT_REACHED
@@ -199,31 +198,6 @@ def put_alert_channels(req: Request):
     )
 
 
-# --------------------------------------------------------------------------- quota
-def _ist_day(epoch: int) -> str:
-    return datetime.fromtimestamp(epoch, tz=IST).strftime("%Y-%m-%d")
-
-
-def consume_quota(sub: str, kind: str, limit: int) -> None:
-    """Daily counter (Asia/Kolkata day) with a conditional increment (15.4 AP-14)."""
-    now = db.now_epoch()
-    local = datetime.fromtimestamp(now, tz=IST)
-    next_midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    try:
-        db.update_item(
-            db.user_pk(sub),
-            f"QUOTA#{kind}#{_ist_day(now)}",
-            UpdateExpression="ADD #c :one SET #t = :ttl",
-            ConditionExpression="attribute_not_exists(#c) OR #c < :limit",
-            ExpressionAttributeNames={"#c": "count", "#t": "ttl"},
-            ExpressionAttributeValues={":one": 1, ":limit": limit, ":ttl": int(next_midnight.timestamp()) + 86400},
-        )
-    except ClientError as exc:
-        if db.is_conditional_failure(exc):
-            raise ApiError("RATE_LIMITED", headers={"Retry-After": str(max(1, int(next_midnight.timestamp()) - now))})
-        raise
-
-
 # --------------------------------------------------------------------------- invites
 CREATE_INVITE_SCHEMA = _schema(
     {
@@ -255,7 +229,7 @@ def create_invite(req: Request):
 
     def run():
         _check_contact_room(sub, body["role"])
-        consume_quota(sub, "INVITES", config.get_int("limits/invitesPerDay", 10))
+        quota.consume(sub, "INVITES", config.get_int("limits/invitesPerDay", 10))
         code = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode("ascii").rstrip("=")
         now = db.now_epoch()
         expires = now + INVITE_TTL_SEC

@@ -58,3 +58,29 @@ Each is the cautious reading; none changes a vector E1 to E24. Please confirm or
 * **Rounding.** Values are doubles rounded half-up with `decimal` from their exact binary value; `lambdaOpening` to 4 places, `volumeM3` to 2.
 * **Text library.** TL10 needs the `TXT_TL_*` texts, so `frontend/textlib/en.json` now exists with only those seven entries, copied from 11.7.5 and the presentation rules. `hi.json` has every key of `en.json` with the value `[HI-TODO] ` plus the English text; no Hindi is invented, and a native speaker reviews it before the demo. A test fails when any `en.json` key is missing from `hi.json`. The rest of the library and the 11.6 forbidden-wording test over all of it are not started.
 
+## api-checks (step 6)
+
+Decided with Bharath:
+* **Cut line.** Nothing is cut: what-if timeline, saved-rooms CRUD and `replacesCheckId` are built. The sweeper (`maint-sweeper`) stays in Phase 4; `api-checks` keeps the `GSI3` entries it needs.
+* **Vision prompt.** `bk/engine/prompts/vision-prompt.2026-12-17.1.txt` (system text, fixed user text, tool description) is a draft written for review. It is observation-only and the tests assert that it carries no advice or risk wording and no placeholders.
+* **`kms:Encrypt` on `ApiChecksRole`** (scoped to the app key only), because `PUT /v1/rooms` encrypts `locationNote` into `locationNoteCipher` (10.10, 15.2, 17.1); blueprint 7.3 lists only `Decrypt` and `GenerateDataKey`.
+* **`TXT_RETAKE_{issue}`** (9.7). One id per image issue is appended to `assessment.noteIds`, and `imageIssues` keeps the raw issues. The six English texts are drafts marked `[NEEDS-REVIEW]`; the Hindi entries are `[HI-TODO]` copies.
+
+Readings (listed with Bharath, all accepted):
+* **Rooms counter.** `QUOTA#ROOMS` is incremented in the same transaction as the room put, decremented on delete, and has no TTL. A saved-room update does not need a free slot.
+* **Model errors.** A Bedrock `ValidationException` whose message names the model or profile is `CONFIGURATION`; any other is `INPUT_REJECTED`. Any other exception is `TRANSIENT`.
+* **Photo size.** The 1,568 px long-edge limit of FR-01 is not enforced on the server; it checks size, content type and the JPEG magic bytes.
+* **Unanswered questions.** Pending questions with no answer are sent to the engine as `UNSURE` and stored as such.
+* **`modelInvocation`** follows 15.3 exactly (no inference-profile ARN, which 6.2 item 6 also mentions).
+* **`in.anthropic.claude-sonnet-5` (U1)** is still unverified: it needs the AWS console or API, which was not used.
+
+Further readings in the code (please confirm):
+* **Manual checks** run the engine, and when it still has questions the manual form counts as the one answer round: the questions are answered `UNSURE`, so the check is `COMPLETE` as 14.4 says.
+* **`RoomProfile` fields** other than `roomName` and `roomUse` may be omitted and then count as `null` or empty; unknown fields are rejected. A saved room's `primaryBuddySub` must be an accepted `BUDDY` when it is saved.
+* **After-fix depth.** The child's depth is the parent's plus one and must be at most `afterFix/maxDepth` (5).
+* **What-if timeline** needs a stored timeline and status `NEEDS_CLARIFICATION` or `COMPLETE`; its rate limit (60 per 10 minutes) uses fixed 10-minute windows and returns `429 RATE_LIMITED`.
+* **`GET /v1/checks` cursor** is an opaque sort key; the partition always comes from the caller.
+* **SSM unavailable** (`ConfigUnavailable`) returns `503 DEPENDENCY_UNAVAILABLE` (F26).
+* **Photo deletion failure** leaves `photoDeletedAt` empty and keeps the `GSI3` entry for the sweeper, and counts `PhotoDeleteFailed`.
+* **Metrics** are emitted for the `api-checks` rows of 19.3 through `bk/metrics.py` (Powertools single metrics, dimensions `env` and `demo`).
+

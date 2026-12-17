@@ -196,7 +196,6 @@ def test_delete_account(make_client, aws):
 
 
 def test_push_receipts(app):
-    from api_account_app import post_push_receipt  # noqa: F401 - route is public
     import json
     from bk.ids import sha256_hex
 

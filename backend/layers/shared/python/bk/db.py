@@ -131,6 +131,17 @@ def is_conditional_failure(exc: Exception) -> bool:
     return code in ("ConditionalCheckFailedException", "TransactionCanceledException")
 
 
+def to_ddb(value):
+    """Python values to DynamoDB-safe ones: floats become Decimal, None is kept as NULL."""
+    if isinstance(value, float):
+        return Decimal(repr(value))
+    if isinstance(value, dict):
+        return {k: to_ddb(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [to_ddb(v) for v in value]
+    return value
+
+
 def to_json(value):
     """DynamoDB types to JSON-safe Python."""
     if isinstance(value, Decimal):

@@ -5,5 +5,11 @@
   "TXT_TL_CAPTION_BATH": "[HI-TODO] In this simple model, after {minutes} minutes the build-up with a 2-inch opening is about {ratio}% of the closed-room curve.",
   "TXT_TL_ILLUSTRATIVE": "[HI-TODO] This is an illustration from a simple model. It is not a measurement of carbon monoxide.",
   "TXT_TL_NOT_A_FIX": "[HI-TODO] An opening slows the build-up in this model. It does not make it acceptable to sleep with a burning angithi or heater in the room.",
-  "TXT_TL_PROVISIONAL": "[HI-TODO] The model's assumptions are provisional and have not been checked by a safety expert."
+  "TXT_TL_PROVISIONAL": "[HI-TODO] The model's assumptions are provisional and have not been checked by a safety expert.",
+  "TXT_RETAKE_TOO_DARK": "[HI-TODO] [NEEDS-REVIEW] The photo is too dark. Turn on a light and take it again.",
+  "TXT_RETAKE_BLURRED": "[HI-TODO] [NEEDS-REVIEW] The photo is blurred. Hold the phone steady and take it again.",
+  "TXT_RETAKE_PARTIAL_VIEW": "[HI-TODO] [NEEDS-REVIEW] The photo shows only part of the room. Step back and take it again.",
+  "TXT_RETAKE_OBSTRUCTED": "[HI-TODO] [NEEDS-REVIEW] Something is blocking the view. Move it aside and take the photo again.",
+  "TXT_RETAKE_NOT_A_ROOM": "[HI-TODO] [NEEDS-REVIEW] This does not look like a room. Take a photo of the room itself.",
+  "TXT_RETAKE_SCREEN_OR_PRINT": "[HI-TODO] [NEEDS-REVIEW] This looks like a photo of a screen or a print. Take a photo of the real room."
 }

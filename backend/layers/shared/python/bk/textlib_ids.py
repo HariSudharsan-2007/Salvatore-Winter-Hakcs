@@ -44,6 +44,9 @@ RESCUE_IDS = [
     "TXT_RESCUE_5",
 ]
 
+IMAGE_ISSUES = ["TOO_DARK", "BLURRED", "PARTIAL_VIEW", "OBSTRUCTED", "NOT_A_ROOM", "SCREEN_OR_PRINT"]
+RETAKE_IDS = [f"TXT_RETAKE_{issue}" for issue in IMAGE_ISSUES]
+
 ERROR_IDS = [f"TXT_ERR_{code}" for code in CATALOGUE]
 
 # Whole-word exceptions to the forbidden-word "safe" in 11.6: negated use only.

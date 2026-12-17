@@ -100,6 +100,8 @@ def to_api_error(exc: Exception) -> ApiError:
     if isinstance(exc, ClientError):
         if exc.response.get("Error", {}).get("Code") in _DEPENDENCY_ERROR_CODES:
             return ApiError("DEPENDENCY_UNAVAILABLE")
+    if type(exc).__name__ == "ConfigUnavailable":  # SSM down and no cached value (F26)
+        return ApiError("DEPENDENCY_UNAVAILABLE")
     return ApiError("INTERNAL_ERROR")
 
 
