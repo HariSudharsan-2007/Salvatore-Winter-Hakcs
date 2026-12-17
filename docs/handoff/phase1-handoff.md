@@ -4,7 +4,7 @@
 
 ## Summary
 
-The shared layer, the base stack, `api-account` and `api-checks` are written and covered by 190 passing tests (moto and a fake Bedrock client). Once deployed, a user can sign in, create a room check, upload a photo, and get an assessment (rules `co-rules.2026-12-17.2`) and a ventilation timeline; the photo is deleted in every outcome.
+The shared layer, the base stack, `api-account` and `api-checks` are written and covered by 194 passing tests (moto and a fake Bedrock client). Once deployed, a user can sign in, create a room check, upload a photo, and get an assessment (rules `co-rules.2026-12-17.2`) and a ventilation timeline; the photo is deleted in every outcome.
 
 **Not yet proven on AWS:** the template has never been linted or built (`sam` was not available when it was written), and no live Bedrock call has been made. Run `sam validate --lint` and the smoke check first (see Acceptance check).
 
@@ -55,7 +55,7 @@ Blueprint sections with code and tests in the repo:
 | Demo presets | `bk/presets/demo-presets.2026-12-17.1.json` and `bk/presets/__init__.py` (`load()`) | 12.12.1 |
 | Tools | `tools/seed_demo.py`, `tools/smoke_check.sh` | build plan 4.3 |
 
-Tests (`pytest backend/tests`, 190 at the last run): engine vectors E1 to E24, timeline vectors TL1 to TL11, `vision.v1` schema, the retry chain, residency (non-`in.` ids refused; template grants Bedrock only on the two `in.` profiles), photo deletion in every outcome, API contract tests for every endpoint, log content, key parity of `hi.json`, the forbidden-wording scan of 11.6 over `en.json` and `hi.json`, and the presets file against the 12.12.1 table.
+Tests (`pytest backend/tests`, 194 at the last run): engine vectors E1 to E24, timeline vectors TL1 to TL11, `vision.v1` schema, the retry chain, residency (non-`in.` ids refused; template grants Bedrock only on the two `in.` profiles), photo deletion in every outcome, API contract tests for every endpoint, log content, key parity of `hi.json`, the forbidden-wording scan of 11.6 over `en.json` and `hi.json`, and the presets file against the 12.12.1 table.
 
 ## Contracts you depend on
 
@@ -90,8 +90,8 @@ Nothing cut from the Phase 1 scope except what is listed under "Not done". The s
 2. **Live Bedrock.** Never called. Unverified: that `ModelPrimary` works in `ap-south-1`, and **U1: `in.anthropic.claude-sonnet-5`** (the default for `ModelSecondary`) exists as an inference profile. Check in the console and correct the parameter if needed.
 3. **Preset photos and two preset fields.** The three photos in `frontend/public/demo/` are not taken yet. Phase 2: `api-watches` derives `photoPath` from `presetId` and Hari defines the `titleTextId` values for `GET /v1/demo/presets` (14.9); neither is in the presets file. `fastForwardTarget` of the bathroom is the constant `END_OF_SHOWER`, and the bathroom `watch` has no `simStartLocal` (12.12.1 gives none). Details in `deviations.md`.
 4. **Latency.** p50 under 8 s (NFR-01) is not measured; the smoke check prints one timing per run.
-5. **Text library is small.** The 11.6 scan is written and passes, but `en.json` holds only 13 texts (`TXT_TL_*` and `TXT_RETAKE_*`). The texts for levels, actions, disclaimers, emergency and rescue ids are not in the library yet, so the scan does not cover them until they are added. The three ids that may contain "safe" (`TXT_DISCLAIMER_NO_GUARANTEE`, `TXT_WATCH_IS_NOT_A_FIX`, `TXT_EMERGENCY_4`) do not exist there yet.
-6. **Hindi.** `hi.json` has every key but each value is `[HI-TODO] ` plus the English. A native speaker must review before the demo. The six retake texts are English drafts that need review.
+5. **Text library is partial.** `en.json` now holds the level, fire, action, disclaimer, emergency and rescue texts (from blueprint 11.1 to 11.5 and the rescue table) plus `TXT_WATCH_IS_NOT_A_FIX`, and the 11.6 scan covers them. Still missing: `TXT_CRITICAL_HEADLINE` and `TXT_RESCUE_EXPIRED` (the blueprint names them but gives no text), and the `TXT_NOTE_*`, `TXT_Q_*`, `TXT_CMP_*`, `TXT_ERR_*`, email, SMS and speech texts.
+6. **Hindi and review.** `hi.json` has every key but each value is `[HI-TODO] ` plus the English. A native speaker must review before the demo. All English texts added in Phase 1 (retake, level, fire, action, disclaimer, emergency, rescue, `TXT_WATCH_IS_NOT_A_FIX`) are marked `[NEEDS-REVIEW]`; the marker must be removed when they are approved.
 7. **Acceptance test W19** (expected level per preset on the deployed model) is not written.
 
 ## Known defects
@@ -107,7 +107,7 @@ export BK_ENV=dev SMOKE_USERNAME='<owner1 sign-in email>' SMOKE_PASSWORD='<from 
 ```
 
 1. `git checkout handoff-1 && sam build && sam deploy --config-env dev` shows no changes.
-2. `pytest backend/tests` passes (190 at the last run; needs `pytest moto aws-lambda-powertools jsonschema python-ulid boto3 pyyaml`).
+2. `pytest backend/tests` passes (194 at the last run; needs `pytest moto aws-lambda-powertools jsonschema python-ulid boto3 pyyaml`).
 3. `tools/smoke_check.sh PRE_ANGITHI_ROOM` prints `coLevel CRITICAL`, four disclaimer ids, a timeline marker `02:00`, a non-null `photoDeletedAt`, and ends with every check `ok` (exit 0). `PRE_GEYSER_BATHROOM` and `PRE_ROOM_HEATER` have no fixed expectation: the script prints what the pipeline returned and still checks deletion, disclaimers and timing.
 4. `GET /v1/contacts` as `owner1` shows `family1` and `buddy1` accepted with `testContact = true`.
 5. `GET /v1/config/public` shows `residencyPolicy = INDIA_ONLY` and `rulesVersion = co-rules.2026-12-17.2`.

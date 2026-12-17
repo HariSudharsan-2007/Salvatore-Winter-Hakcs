@@ -68,3 +68,31 @@ def test_entry_scanner():
     assert scan_entry_words({"TXT_SMS_B": "andar jaiye mat"}) == [("TXT_SMS_B", "andar jaiye")]
     assert scan_entry_words({ENTRY_EXCEPTION: "Do not enter."}) == []
     assert scan_entry_words({"TXT_OTHER": "enter"}) == []
+
+
+# --- coverage: the scan above only means something if the ids the backend returns are in the library -------------
+def _backend_ids():
+    from bk import textlib_ids as t
+    return (list(t.LEVEL_IDS.values()) + list(t.FIRE_LEVEL_IDS.values()) + t.ACTION_IDS + t.DISCLAIMER_IDS
+            + t.EMERGENCY_IDS + t.RESCUE_IDS + sorted(t.SAFE_WORD_ALLOWED_IDS))
+
+
+@pytest.mark.parametrize("name", ["en", "hi"])
+def test_library_holds_every_level_fire_action_disclaimer_emergency_and_rescue_text(name):
+    library = load(name)
+    assert [i for i in _backend_ids() if i not in library] == []
+    assert SAFE_ALLOWED <= set(library)  # the three ids that 11.6 exempts are really scanned (and only they may say "safe")
+
+
+def test_english_drafts_follow_the_blueprint_text_and_are_marked_for_review():
+    from blueprint_texts import blueprint_texts
+    expected, en, hi = blueprint_texts(), load("en"), load("hi")
+    assert [i for i in _backend_ids() if i not in expected] == []
+    for text_id in _backend_ids():
+        assert en[text_id] == "[NEEDS-REVIEW] " + expected[text_id], text_id
+        assert hi[text_id] == "[HI-TODO] " + en[text_id], text_id
+
+
+def test_only_the_three_ids_use_the_word_safe():
+    users = {i for i, text in load("en").items() if hits(text, ["safe"])}
+    assert users == SAFE_ALLOWED
