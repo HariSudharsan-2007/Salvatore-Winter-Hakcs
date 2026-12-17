@@ -1,0 +1,117 @@
+import { useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "./components/AppLayout";
+import { EmergencyPage } from "./pages/EmergencyPage";
+import { HomePage } from "./pages/HomePage";
+import { RescueCardPage } from "./pages/RescueCardPage";
+import type { LanguageCode } from "./types/api";
+
+interface RouteStubProps {
+  title: string;
+  routePath: string;
+}
+
+function RouteStub({ title, routePath }: RouteStubProps) {
+  return (
+    <section className="bk-card">
+      <h1 className="bk-page-title">{title}</h1>
+      <p className="bk-page-subtitle">
+        Phase 3 PWA scaffold route: <code>{routePath}</code>
+      </p>
+    </section>
+  );
+}
+
+export function App() {
+  const [language, setLanguage] = useState<LanguageCode>("en");
+
+  const handleToggleLanguage = () => {
+    setLanguage((prev) => (prev === "en" ? "hi" : "en"));
+  };
+
+  return (
+    <BrowserRouter>
+      <AppLayout language={language} onToggleLanguage={handleToggleLanguage}>
+        <Routes>
+          <Route path="/" element={<HomePage language={language} />} />
+          <Route
+            path="/emergency"
+            element={<EmergencyPage language={language} />}
+          />
+          <Route
+            path="/rooms"
+            element={<RouteStub title="Room profiles" routePath="/rooms" />}
+          />
+          <Route
+            path="/rooms/:roomId"
+            element={<RouteStub title="Room profile" routePath="/rooms/:roomId" />}
+          />
+          <Route
+            path="/check"
+            element={<RouteStub title="Room check" routePath="/check" />}
+          />
+          <Route
+            path="/checks/:checkId"
+            element={<RouteStub title="Check result" routePath="/checks/:checkId" />}
+          />
+          <Route
+            path="/checks/:checkId/after-fix"
+            element={
+              <RouteStub
+                title="After-fix check"
+                routePath="/checks/:checkId/after-fix"
+              />
+            }
+          />
+          <Route
+            path="/checks/manual"
+            element={<RouteStub title="Manual check" routePath="/checks/manual" />}
+          />
+          <Route
+            path="/watch"
+            element={<RouteStub title="NightWatch" routePath="/watch" />}
+          />
+          <Route
+            path="/watch/:watchId"
+            element={<RouteStub title="Watch status" routePath="/watch/:watchId" />}
+          />
+          <Route
+            path="/bedside"
+            element={<RouteStub title="Bedside mode" routePath="/bedside" />}
+          />
+          <Route
+            path="/checkin/:pingId"
+            element={<RouteStub title="Check-in" routePath="/checkin/:pingId" />}
+          />
+          <Route
+            path="/incident/:watchId"
+            element={<RouteStub title="Incident" routePath="/incident/:watchId" />}
+          />
+          <Route
+            path="/r"
+            element={<RescueCardPage language={language} />}
+          />
+          <Route
+            path="/people"
+            element={<RouteStub title="Contacts" routePath="/people" />}
+          />
+          <Route
+            path="/invite/:code"
+            element={<RouteStub title="Contact invite" routePath="/invite/:code" />}
+          />
+          <Route
+            path="/settings"
+            element={<RouteStub title="Settings" routePath="/settings" />}
+          />
+          <Route
+            path="/demo"
+            element={<RouteStub title="Demo mode" routePath="/demo" />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppLayout>
+    </BrowserRouter>
+  );
+}
+
+export default App;

@@ -1,0 +1,36 @@
+# Band Kamra PWA — AWS Amplify Hosting build spec and security headers
+# Blueprint v3.1 Sections 16.5, 16.7, and 20.2.
+# Substitute {api-domain}, {env}, and {account} for the target environment (dev / prod).
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        - npm run build
+  artifacts:
+    baseDirectory: dist
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - node_modules/**/*
+customHeaders:
+  - pattern: "**/*"
+    headers:
+      - key: Strict-Transport-Security
+        value: max-age=31536000
+      - key: X-Content-Type-Options
+        value: nosniff
+      - key: Referrer-Policy
+        value: no-referrer
+      - key: Content-Security-Policy
+        value: "default-src 'self'; connect-src 'self' https://{api-domain} https://cognito-idp.ap-south-1.amazonaws.com https://bk-{env}-photos-{account}.s3.ap-south-1.amazonaws.com; img-src 'self' blob: data:; media-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+  - pattern: "/r"
+    headers:
+      - key: Cache-Control
+        value: no-store
+      - key: X-Robots-Tag
+        value: noindex
