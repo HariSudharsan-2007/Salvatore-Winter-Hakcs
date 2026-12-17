@@ -1,0 +1,9 @@
+{
+  "TXT_TL_TITLE": "[HI-TODO] Illustration: closed room versus a 2-inch opening",
+  "TXT_TL_AXIS": "[HI-TODO] Relative build-up, closed room at end = 100",
+  "TXT_TL_CAPTION_NIGHT": "[HI-TODO] In this simple model, at {clock} the build-up with a 2-inch opening is about {ratio}% of the closed-room curve.",
+  "TXT_TL_CAPTION_BATH": "[HI-TODO] In this simple model, after {minutes} minutes the build-up with a 2-inch opening is about {ratio}% of the closed-room curve.",
+  "TXT_TL_ILLUSTRATIVE": "[HI-TODO] This is an illustration from a simple model. It is not a measurement of carbon monoxide.",
+  "TXT_TL_NOT_A_FIX": "[HI-TODO] An opening slows the build-up in this model. It does not make it acceptable to sleep with a burning angithi or heater in the room.",
+  "TXT_TL_PROVISIONAL": "[HI-TODO] The model's assumptions are provisional and have not been checked by a safety expert."
+}

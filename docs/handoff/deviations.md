@@ -50,11 +50,11 @@ Each is the cautious reading; none changes a vector E1 to E24. Please confirm or
 
 ## Timeline readings (11.7)
 
-* **Opening area.** The parameter file stores height 0.0508 m and sash width 0.60 m and computes `A` = 0.03048 m². The blueprint prints 0.0305; only 0.03048 gives its `Q` = 13.17 m³/h and all vectors TL1 to TL7.
+* **Opening area.** The parameter file stores height 0.0508 m and sash width 0.60 m and computes `A` = 0.03048 m². The blueprint's 0.0305 is a rounding of 0.03048 (0.0508 × 0.60); only 0.03048 gives its `Q` = 13.17 m³/h and all vectors TL1 to TL7. Decided with Bharath: keep 0.03048.
 * **When it is produced.** `compute()` follows 11.7.2 (a present CO fact located `INSIDE` or `UNKNOWN`, `coLevel` not `INCONCLUSIVE`); 7.4 step 11 omits the location condition.
 * **Volume.** What-if values first (field by field over the profile's dimensions), then profile `dimensions`, then profile `sizeClass`, then the assessment's `SIZE` fact (vision or manual), else `DEFAULT_LARGE`. Height defaults to 2.7 m.
 * **Horizon.** From the start time to 06:00, limited to 2 h to 8 h; a 06:00 start gives 8 h. The 02:00 marker is `null` when it falls outside the horizon or equals the start time. The last point is always at the horizon, even when it is not on the 15-minute grid.
 * **Bathing clock.** The blueprint gives no clock for bathing. The timeline starts at `startLocal = "00:00"` and `clockLocal` is the elapsed time as `HH:MM`; the marker is `showerMin` (default 15, passed in by the caller) and is `null` above 30 min.
 * **Rounding.** Values are doubles rounded half-up with `decimal` from their exact binary value; `lambdaOpening` to 4 places, `volumeM3` to 2.
-* **Text library.** TL10 needs the `TXT_TL_*` texts, so `frontend/textlib/en.json` now exists with only those seven entries, copied from 11.7.5 and the presentation rules. `hi.json` and the rest of the library (and the 11.6 forbidden-wording test over all of it) are not started; Hindi sentences need your input.
+* **Text library.** TL10 needs the `TXT_TL_*` texts, so `frontend/textlib/en.json` now exists with only those seven entries, copied from 11.7.5 and the presentation rules. `hi.json` has every key of `en.json` with the value `[HI-TODO] ` plus the English text; no Hindi is invented, and a native speaker reviews it before the demo. A test fails when any `en.json` key is missing from `hi.json`. The rest of the library and the 11.6 forbidden-wording test over all of it are not started.
 
