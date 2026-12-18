@@ -8,6 +8,8 @@ import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { IncidentPage } from "./pages/IncidentPage";
 import { RescueCardPage } from "./pages/RescueCardPage";
+import { RoomDetailPage } from "./pages/RoomDetailPage";
+import { RoomsPage } from "./pages/RoomsPage";
 import { WatchPage } from "./pages/WatchPage";
 import { WatchStatusPage } from "./pages/WatchStatusPage";
 import type { LanguageCode } from "./types/api";
@@ -46,11 +48,11 @@ export function App() {
           />
           <Route
             path="/rooms"
-            element={<RouteStub title="Room profiles" routePath="/rooms" />}
+            element={<RoomsPage lang={language} />}
           />
           <Route
             path="/rooms/:roomId"
-            element={<RouteStub title="Room profile" routePath="/rooms/:roomId" />}
+            element={<RoomDetailPage lang={language} />}
           />
           <Route
             path="/check"
