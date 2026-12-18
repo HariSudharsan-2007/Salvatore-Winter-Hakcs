@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bandkamra:schema:vision.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "imageQuality",
+    "roomType",
+    "roomSize",
+    "combustionSources",
+    "electricHeatSources",
+    "ventilation",
+    "sealingIndicators",
+    "fireExposure",
+    "textPresent"
+  ],
+  "$defs": {
+    "conf": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "obs4": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation",
+        "confidence"
+      ],
+      "properties": {
+        "observation": {
+          "enum": [
+            "OBSERVED_OPEN",
+            "OBSERVED_CLOSED",
+            "OBSERVED_STATE_UNCLEAR",
+            "NOT_OBSERVED"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/conf"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": {
+      "const": "vision.v1"
+    },
+    "imageQuality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "usable",
+        "issues"
+      ],
+      "properties": {
+        "usable": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 6,
+          "items": {
+            "enum": [
+              "TOO_DARK",
+              "BLURRED",
+              "PARTIAL_VIEW",
+              "OBSTRUCTED",
+              "NOT_A_ROOM",
+              "SCREEN_OR_PRINT"
+            ]
+          }
+        }
+      }
+    },
+    "roomType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence"
+      ],
+      "properties": {
+        "value": {
+          "enum": [
+            "BEDROOM",
+            "LIVING_ROOM",
+            "BATHROOM",
+            "KITCHEN",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/conf"
+        }
+      }
+    },
+    "roomSize": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "confidence"
+      ],
+      "properties": {
+        "value": {
+          "enum": [
+            "SMALL",
+            "MEDIUM",
+            "LARGE",
+            "UNKNOWN"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/conf"
+        }
+      }
+    },
+    "combustionSources": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceId",
+          "sourceType",
+          "presenceConfidence",
+          "location",
+          "activeState",
+          "evidence"
+        ],
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "pattern": "^S[1-5]$"
+          },
+          "sourceType": {
+            "enum": [
+              "CHARCOAL_ANGITHI",
+              "WOOD_FIRE",
+              "KEROSENE_HEATER",
+              "GAS_HEATER",
+              "GAS_GEYSER",
+              "GAS_STOVE",
+              "OTHER_COMBUSTION"
+            ]
+          },
+          "presenceConfidence": {
+            "$ref": "#/$defs/conf"
+          },
+          "location": {
+            "enum": [
+              "INSIDE_ROOM",
+              "OUTSIDE_ROOM",
+              "UNKNOWN"
+            ]
+          },
+          "activeState": {
+            "enum": [
+              "ACTIVE_VISIBLE",
+              "INACTIVE_VISIBLE",
+              "UNKNOWN"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "APPLIANCE_VISIBLE",
+                "VISIBLE_FLAME",
+                "GLOWING_EMBERS",
+                "SMOKE_OR_HAZE",
+                "BURNER_LIT",
+                "PILOT_LIGHT_VISIBLE",
+                "GAS_CYLINDER_CONNECTED",
+                "FUEL_VISIBLE",
+                "FLUE_OR_CHIMNEY_VISIBLE"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "electricHeatSources": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceId",
+          "sourceType",
+          "presenceConfidence",
+          "nearCombustibles"
+        ],
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "pattern": "^E[1-5]$"
+          },
+          "sourceType": {
+            "enum": [
+              "ELECTRIC_ROOM_HEATER",
+              "ELECTRIC_GEYSER",
+              "OTHER_ELECTRIC_HEATER"
+            ]
+          },
+          "presenceConfidence": {
+            "$ref": "#/$defs/conf"
+          },
+          "nearCombustibles": {
+            "enum": [
+              "YES",
+              "NO",
+              "UNKNOWN"
+            ]
+          }
+        }
+      }
+    },
+    "ventilation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "door",
+        "ventilator",
+        "exhaustFan"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/obs4"
+        },
+        "door": {
+          "$ref": "#/$defs/obs4"
+        },
+        "ventilator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observation",
+            "confidence"
+          ],
+          "properties": {
+            "observation": {
+              "enum": [
+                "OBSERVED_OPEN",
+                "OBSERVED_BLOCKED",
+                "OBSERVED_STATE_UNCLEAR",
+                "NOT_OBSERVED"
+              ]
+            },
+            "confidence": {
+              "$ref": "#/$defs/conf"
+            }
+          }
+        },
+        "exhaustFan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observation",
+            "confidence"
+          ],
+          "properties": {
+            "observation": {
+              "enum": [
+                "OBSERVED_RUNNING",
+                "OBSERVED_NOT_RUNNING",
+                "OBSERVED_STATE_UNCLEAR",
+                "NOT_OBSERVED"
+              ]
+            },
+            "confidence": {
+              "$ref": "#/$defs/conf"
+            }
+          }
+        }
+      }
+    },
+    "sealingIndicators": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "indicator",
+          "confidence"
+        ],
+        "properties": {
+          "indicator": {
+            "enum": [
+              "CLOTH_UNDER_DOOR",
+              "COVERED_VENT",
+              "TAPED_WINDOW",
+              "BLOCKED_VENTILATOR",
+              "OTHER_SEALING"
+            ]
+          },
+          "confidence": {
+            "$ref": "#/$defs/conf"
+          }
+        }
+      }
+    },
+    "fireExposure": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceRef",
+          "exposure",
+          "confidence"
+        ],
+        "properties": {
+          "sourceRef": {
+            "type": "string",
+            "pattern": "^[SE][1-5]$"
+          },
+          "exposure": {
+            "enum": [
+              "BEDDING_NEAR_HEAT",
+              "CLOTHING_NEAR_HEAT",
+              "CURTAIN_NEAR_HEAT",
+              "OTHER_COMBUSTIBLE_NEAR_HEAT"
+            ]
+          },
+          "confidence": {
+            "$ref": "#/$defs/conf"
+          }
+        }
+      }
+    },
+    "textPresent": {
+      "type": "boolean"
+    }
+  }
+}

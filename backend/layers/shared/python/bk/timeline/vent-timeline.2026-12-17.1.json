@@ -1,0 +1,18 @@
+{
+  "modelVersion": "vent-timeline.2026-12-17.1",
+  "status": "PROVISIONAL",
+  "lambdaClosed": 0.30,
+  "lambdaClosedSealed": 0.15,
+  "opening": {"heightM": 0.0508, "sashWidthM": 0.60, "dischargeCoefficient": 0.6, "airSpeedMs": 0.2},
+  "volumesM3": {
+    "ROOM": {"SMALL": 20, "MEDIUM": 35, "LARGE": 55},
+    "BATHROOM": {"SMALL": 6, "MEDIUM": 10, "LARGE": 15}
+  },
+  "defaultHeightM": 2.7,
+  "dimensionLimitsM": {"lengthMin": 1.0, "lengthMax": 15.0, "widthMin": 1.0, "widthMax": 15.0, "heightMin": 2.0, "heightMax": 5.0},
+  "night": {"defaultStartLocal": "22:00", "endLocal": "06:00", "maxHorizonMin": 480, "minHorizonMin": 120,
+            "stepMin": 15, "markerLocal": "02:00"},
+  "bathing": {"horizonMin": 30, "stepMin": 1, "defaultMarkerMin": 15},
+  "captionTextIds": {"night": "TXT_TL_CAPTION_NIGHT", "bathing": "TXT_TL_CAPTION_BATH"},
+  "disclaimerTextIds": ["TXT_TL_ILLUSTRATIVE", "TXT_TL_NOT_A_FIX", "TXT_TL_PROVISIONAL"]
+}

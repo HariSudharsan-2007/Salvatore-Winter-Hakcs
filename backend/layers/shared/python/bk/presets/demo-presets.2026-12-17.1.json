@@ -1,0 +1,43 @@
+{
+  "version": "demo-presets.2026-12-17.1",
+  "items": [
+    {
+      "presetId": "PRE_ANGITHI_ROOM",
+      "roomProfile": {
+        "roomName": "Demo: bedroom with angithi",
+        "roomUse": "SLEEPING",
+        "sizeClass": "SMALL",
+        "occupants": 4,
+        "plannedStartLocal": "22:00"
+      },
+      "declaredSources": ["CHARCOAL_ANGITHI"],
+      "watch": {"mode": "NIGHT", "simStartLocal": "22:00", "simEndLocal": "06:00", "intervalMin": 60},
+      "fastForwardTarget": "02:00"
+    },
+    {
+      "presetId": "PRE_GEYSER_BATHROOM",
+      "roomProfile": {
+        "roomName": "Demo: bathroom with gas geyser",
+        "roomUse": "BATHING",
+        "sizeClass": "SMALL",
+        "occupants": 1
+      },
+      "declaredSources": ["GAS_GEYSER"],
+      "watch": {"mode": "SHOWER", "showerMin": 15},
+      "fastForwardTarget": "END_OF_SHOWER"
+    },
+    {
+      "presetId": "PRE_ROOM_HEATER",
+      "roomProfile": {
+        "roomName": "Demo: bedroom with gas room heater",
+        "roomUse": "SLEEPING",
+        "sizeClass": "MEDIUM",
+        "occupants": 2,
+        "plannedStartLocal": "22:30"
+      },
+      "declaredSources": ["GAS_HEATER"],
+      "watch": {"mode": "NIGHT", "simStartLocal": "22:30", "simEndLocal": "06:00", "intervalMin": 60},
+      "fastForwardTarget": "02:00"
+    }
+  ]
+}
