@@ -6,6 +6,7 @@ import { CheckInPage } from "./pages/CheckInPage";
 import { CheckPage } from "./pages/CheckPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
+import { IncidentPage } from "./pages/IncidentPage";
 import { RescueCardPage } from "./pages/RescueCardPage";
 import { WatchPage } from "./pages/WatchPage";
 import { WatchStatusPage } from "./pages/WatchStatusPage";
@@ -90,7 +91,7 @@ export function App() {
           />
           <Route
             path="/incident/:watchId"
-            element={<RouteStub title="Incident" routePath="/incident/:watchId" />}
+            element={<IncidentPage lang={language} />}
           />
           <Route
             path="/r"
