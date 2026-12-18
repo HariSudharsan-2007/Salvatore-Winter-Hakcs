@@ -5,6 +5,7 @@ import { BedsidePage } from "./pages/BedsidePage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { RescueCardPage } from "./pages/RescueCardPage";
+import { WatchPage } from "./pages/WatchPage";
 import type { LanguageCode } from "./types/api";
 
 interface RouteStubProps {
@@ -70,7 +71,7 @@ export function App() {
           />
           <Route
             path="/watch"
-            element={<RouteStub title="NightWatch" routePath="/watch" />}
+            element={<WatchPage lang={language} />}
           />
           <Route
             path="/watch/:watchId"
