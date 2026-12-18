@@ -15,7 +15,7 @@ The shared layer, the base stack, `api-account` and `api-checks` are written and
 | Branch | `phase/1-foundation` |
 | Tag | `handoff-1` (FILL AT DEPLOY; only on Bharath's instruction) |
 | Deployed SHA | FILL AT DEPLOY (the exact SHA that was deployed) |
-| Pushed | No. All commits are local until Bharath approves |
+| Pushed | Yes, `phase/1-foundation` to `origin` (up to `e5a6e10` on 2026-12-18) |
 
 ## Stack
 
@@ -108,7 +108,7 @@ export BK_ENV=dev SMOKE_USERNAME='<owner1 sign-in email>' SMOKE_PASSWORD='<from 
 ```
 
 1. `git checkout handoff-1 && sam build && sam deploy --config-env dev` shows no changes.
-2. `pytest backend/tests` passes (194 at the last run; needs `pytest moto aws-lambda-powertools jsonschema python-ulid boto3 pyyaml`).
+2. `pytest backend/tests` passes (194 at the last run; needs `pytest moto joserfc aws-lambda-powertools jsonschema python-ulid boto3 pyyaml`).
 3. `tools/smoke_check.sh PRE_ANGITHI_ROOM` prints `coLevel CRITICAL`, four disclaimer ids, a timeline marker `02:00`, a non-null `photoDeletedAt`, and ends with every check `ok` (exit 0). `PRE_GEYSER_BATHROOM` and `PRE_ROOM_HEATER` have no fixed expectation: the script prints what the pipeline returned and still checks deletion, disclaimers and timing.
 4. `GET /v1/contacts` as `owner1` shows `family1` and `buddy1` accepted with `testContact = true`.
 5. `GET /v1/config/public` shows `residencyPolicy = INDIA_ONLY` and `rulesVersion = co-rules.2026-12-17.2`.
