@@ -513,7 +513,7 @@ def _send_email_alert(
             {"Name": "kind", "Value": kind},
             {"Name": "env", "Value": os.environ.get("ENV", "dev")},
             {"Name": "demo", "Value": "true" if demo else "false"},
-            {"Name": "deliveryRef", "Value": f"{watch['watchId']}/{dlv_id}"},
+            {"Name": "deliveryRef", "Value": f"{watch['watchId']}-{dlv_id}"},
         ],
     }
     cfg_set = os.environ.get("SES_CONFIGURATION_SET", "").strip()
