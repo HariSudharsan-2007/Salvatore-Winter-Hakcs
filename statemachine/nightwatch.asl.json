@@ -1,0 +1,1034 @@
+{
+  "Comment": "Band Kamra NightWatch and Shower Mode workflow (Blueprint v3.1, 12.5-12.6)",
+  "StartAt": "InitWatch",
+  "States": {
+    "InitWatch": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "initWatch",
+        "watchId.$": "$.watchId",
+        "executionArn.$": "$$.Execution.Id"
+      },
+      "ResultPath": "$",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "HandleSystemFailure"
+        }
+      ],
+      "Next": "InitOutcome"
+    },
+    "InitOutcome": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.init.duplicate",
+          "BooleanEquals": true,
+          "Next": "DuplicateExecution"
+        }
+      ],
+      "Default": "ComputeNextCheck"
+    },
+    "DuplicateExecution": {
+      "Type": "Succeed"
+    },
+    "ComputeNextCheck": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "nextCheck",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": "$.next",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "HandleSystemFailure"
+        }
+      ],
+      "Next": "IsWatchOver"
+    },
+    "IsWatchOver": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.next.done",
+          "BooleanEquals": true,
+          "Next": "CompleteWatch"
+        }
+      ],
+      "Default": "IdleUntilNextCheck"
+    },
+    "IdleUntilNextCheck": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfStepsFnArn}",
+        "Payload": {
+          "operation": "registerIdleWait",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "secondsUntilCheck.$": "$.next.secondsUntilCheck"
+        }
+      },
+      "TimeoutSecondsPath": "$.next.secondsUntilCheck",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "ResultPath": "$.idleTimeout",
+          "Next": "StartCycle"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.idleError",
+          "Next": "IdleFallbackWait"
+        }
+      ],
+      "Next": "RouteIdleSignal"
+    },
+    "IdleFallbackWait": {
+      "Type": "Wait",
+      "SecondsPath": "$.next.secondsUntilCheck",
+      "Next": "StartCycle"
+    },
+    "RouteIdleSignal": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_HELP",
+          "Next": "HelpRequested"
+        },
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "FAST_FORWARD",
+          "Next": "ApplyFastForward"
+        }
+      ],
+      "Default": "StartCycle"
+    },
+    "ApplyFastForward": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "applyFastForward",
+        "watchId.$": "$.watchId",
+        "signal.$": "$.signal"
+      },
+      "ResultPath": "$.ff",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "StartCycle"
+        }
+      ],
+      "Next": "StartCycle"
+    },
+    "StartCycle": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "startCycle",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": "$.cycle",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "PingSleeper1"
+        }
+      ],
+      "Next": "AfterStartCycle"
+    },
+    "AfterStartCycle": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.cycle.pendingHelp",
+          "BooleanEquals": true,
+          "Next": "HelpRequested"
+        }
+      ],
+      "Default": "PingSleeper1"
+    },
+    "PingSleeper1": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfNotifierFnArn}",
+        "Payload": {
+          "operation": "notify",
+          "stage": "SLEEPER_PING_1",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.pingTimeoutSec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.pingTimeoutSec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ResultPath": "$.ping1Error",
+          "Next": "OpenIncident"
+        }
+      ],
+      "Next": "RouteCheckInAck"
+    },
+    "RouteCheckInAck": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_OK",
+          "Next": "RecordCheckInOk"
+        },
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_HELP",
+          "Next": "HelpRequested"
+        }
+      ],
+      "Default": "OpenIncident"
+    },
+    "RecordCheckInOk": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "recordCheckInOk",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "ComputeNextCheck"
+        }
+      ],
+      "Next": "ComputeNextCheck"
+    },
+    "OpenIncident": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "openIncident",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": "$.open",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "PingSleeper2"
+        }
+      ],
+      "Next": "AfterOpenIncident"
+    },
+    "AfterOpenIncident": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.open.cycleStatus",
+          "StringEquals": "RESOLVED_OK",
+          "Next": "RecordCheckInOk"
+        },
+        {
+          "Variable": "$.open.cycleStatus",
+          "StringEquals": "HELP_REQUESTED",
+          "Next": "HelpRequested"
+        }
+      ],
+      "Default": "PingSleeper2"
+    },
+    "PingSleeper2": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfNotifierFnArn}",
+        "Payload": {
+          "operation": "notify",
+          "stage": "SLEEPER_PING_2",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.secondPingTimeoutSec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.secondPingTimeoutSec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ResultPath": "$.ping2Error",
+          "Next": "AlertFamily"
+        }
+      ],
+      "Next": "RouteIncidentAck"
+    },
+    "AlertFamily": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfNotifierFnArn}",
+        "Payload": {
+          "operation": "notify",
+          "stage": "FAMILY",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.familyTimeoutSec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.familyTimeoutSec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ResultPath": "$.familyError",
+          "Next": "AlertBuddy"
+        }
+      ],
+      "Next": "RouteIncidentAck"
+    },
+    "AlertBuddy": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfNotifierFnArn}",
+        "Payload": {
+          "operation": "notify",
+          "stage": "BUDDY",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.buddyTimeoutSec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.buddyTimeoutSec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ResultPath": "$.buddyError",
+          "Next": "PrepareRealert"
+        }
+      ],
+      "Next": "RouteIncidentAck"
+    },
+    "PrepareRealert": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "prepareRealert",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": "$.realert",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "EscalationExhausted"
+        }
+      ],
+      "Next": "RealertOrExhaust"
+    },
+    "RealertOrExhaust": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.realert.exhausted",
+          "BooleanEquals": true,
+          "Next": "EscalationExhausted"
+        }
+      ],
+      "Default": "RealertAll"
+    },
+    "RealertAll": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfNotifierFnArn}",
+        "Payload": {
+          "operation": "notify",
+          "stage": "REALERT",
+          "watchId.$": "$.watchId",
+          "round.$": "$.realert.round",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.realertEverySec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.realertEverySec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ResultPath": "$.realertError",
+          "Next": "PrepareRealert"
+        }
+      ],
+      "Next": "RouteIncidentAck"
+    },
+    "RouteIncidentAck": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_OK",
+          "Next": "ResolveCycle"
+        },
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_HELP",
+          "Next": "HelpRequested"
+        }
+      ],
+      "Default": "PrepareRealert"
+    },
+    "ResolveCycle": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "resolveCycle",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "BroadcastResolved"
+        }
+      ],
+      "Next": "BroadcastResolved"
+    },
+    "BroadcastResolved": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "RESOLVED",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "ComputeNextCheck"
+        }
+      ],
+      "Next": "ComputeNextCheck"
+    },
+    "HelpRequested": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "markHelpRequested",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": "$.help",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "BroadcastHelp"
+        }
+      ],
+      "Next": "BroadcastHelp"
+    },
+    "BroadcastHelp": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "EMERGENCY_HELP",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "AwaitClosure"
+        }
+      ],
+      "Next": "AwaitClosure"
+    },
+    "EscalationExhausted": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "escalationExhausted",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "BroadcastNoResponse"
+        }
+      ],
+      "Next": "BroadcastNoResponse"
+    },
+    "BroadcastNoResponse": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "EMERGENCY_NO_RESPONSE",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "AwaitClosure"
+        }
+      ],
+      "Next": "AwaitClosure"
+    },
+    "AwaitClosure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WfStepsFnArn}",
+        "Payload": {
+          "operation": "registerClosureWait",
+          "watchId.$": "$.watchId",
+          "taskToken.$": "$$.Task.Token",
+          "timeoutSec.$": "$.cfg.closureTimeoutSec"
+        }
+      },
+      "TimeoutSecondsPath": "$.cfg.closureTimeoutSec",
+      "ResultPath": "$.signal",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "ResultPath": "$.closureTimeout",
+          "Next": "CloseCycleUnconfirmed"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.closureError",
+          "Next": "ClosureFallbackWait"
+        }
+      ],
+      "Next": "RouteClosure"
+    },
+    "ClosureFallbackWait": {
+      "Type": "Wait",
+      "SecondsPath": "$.cfg.closureTimeoutSec",
+      "Next": "CloseCycleUnconfirmed"
+    },
+    "RouteClosure": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "INCIDENT_CLOSED",
+          "Next": "CloseCycle"
+        },
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_OK",
+          "Next": "CloseCycle"
+        },
+        {
+          "Variable": "$.signal.outcome",
+          "StringEquals": "ACK_HELP",
+          "Next": "HelpRequested"
+        }
+      ],
+      "Default": "CloseCycleUnconfirmed"
+    },
+    "CloseCycle": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "closeCycle",
+        "watchId.$": "$.watchId",
+        "signal.$": "$.signal"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "BroadcastClosed"
+        }
+      ],
+      "Next": "BroadcastClosed"
+    },
+    "BroadcastClosed": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "INCIDENT_CLOSED",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "CompleteWatch"
+        }
+      ],
+      "Next": "CompleteWatch"
+    },
+    "CloseCycleUnconfirmed": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "closeCycle",
+        "watchId.$": "$.watchId",
+        "closeOutcome": "UNCONFIRMED_TIMEOUT"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "CompleteWatch"
+        }
+      ],
+      "Next": "CompleteWatch"
+    },
+    "CompleteWatch": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "completeWatch",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "HandleSystemFailure"
+        }
+      ],
+      "Next": "BroadcastWatchCompleted"
+    },
+    "BroadcastWatchCompleted": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "WATCH_COMPLETED",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.degraded",
+          "Next": "WatchSucceeded"
+        }
+      ],
+      "Next": "WatchSucceeded"
+    },
+    "WatchSucceeded": {
+      "Type": "Succeed"
+    },
+    "HandleSystemFailure": {
+      "Type": "Task",
+      "Resource": "${WfStepsFnArn}",
+      "Parameters": {
+        "operation": "handleSystemFailure",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "BroadcastMonitoringStopped"
+        }
+      ],
+      "Next": "BroadcastMonitoringStopped"
+    },
+    "BroadcastMonitoringStopped": {
+      "Type": "Task",
+      "Resource": "${WfNotifierFnArn}",
+      "Parameters": {
+        "operation": "broadcast",
+        "kind": "MONITORING_STOPPED",
+        "watchId.$": "$.watchId"
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "WatchFailed"
+        }
+      ],
+      "Next": "WatchFailed"
+    },
+    "WatchFailed": {
+      "Type": "Fail",
+      "Error": "BK.SystemFailure",
+      "Cause": "NightWatch execution failed"
+    }
+  }
+}
