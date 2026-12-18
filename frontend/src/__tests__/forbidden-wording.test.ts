@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import en from "../textlib/en.json";
-import hi from "../textlib/hi.json";
+import en from "../../textlib/en.json";
+import hi from "../../textlib/hi.json";
 
 const FORBIDDEN_PATTERNS: RegExp[] = [
   /\bppm\b/i,
