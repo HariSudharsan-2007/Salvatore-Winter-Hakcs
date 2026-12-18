@@ -1,30 +1,40 @@
 # Phase 1 handoff: foundation and room check
 
-**For:** Hari (Phase 2). **From:** Bharath. **Status: DRAFT.** Nothing is deployed yet. Every line marked `FILL AT DEPLOY` is completed after the `bk-dev` deploy, before the tag. This note follows the template in build plan 4.2. **File name:** the build plan says `docs/handoff/phase-1.md`; Bharath asked for `phase1-handoff.md`, so this is the name used.
+**For:** Hari (Phase 2). **From:** Bharath. **Status: DRAFT.** `bk-dev` was deployed on 2026-12-18. **Bedrock access is pending (AWS Support case open)**, so the live vision check, the p50 latency measurement and U1 are not done. The smoke check and the seed script have not been run, and `handoff-1` is not tagged. This note follows the template in build plan 4.2. **File name:** the build plan says `docs/handoff/phase-1.md`; Bharath asked for `phase1-handoff.md`, so this is the name used.
 
 ## Summary
 
-The shared layer, the base stack, `api-account` and `api-checks` are written and covered by 194 passing tests (moto and a fake Bedrock client). Once deployed, a user can sign in, create a room check, upload a photo, and get an assessment (rules `co-rules.2026-12-17.2`) and a ventilation timeline; the photo is deleted in every outcome.
+The shared layer, the base stack, `api-account` and `api-checks` are written and covered by 194 passing tests (moto and a fake Bedrock client). With Bedrock access and test users in place, a user should be able to sign in, create a room check, upload a photo, and get an assessment (rules `co-rules.2026-12-17.2`) and a ventilation timeline; the photo is deleted in every outcome.
 
-**Not yet proven on AWS:** `sam validate --lint` and `sam build` pass (SAM CLI 1.175.0, 2026-12-18) and the built layer imports under Python 3.12, but nothing has been deployed and no live Bedrock call has been made. Run the smoke check first (see Acceptance check).
+**Proven on AWS so far:** only that CloudFormation creates the stack (`CREATE_COMPLETE`, 2026-12-18). `sam validate --lint` and `sam build` pass (SAM CLI 1.175.0) and the built layer imports under Python 3.12. No endpoint has been exercised and no live Bedrock call has been made. **Bedrock access is pending (AWS Support case open):** the live vision check, p50 latency and U1 are not done.
 
 ## Git
 
 | Item | Value |
 |---|---|
 | Branch | `phase/1-foundation` |
-| Tag | `handoff-1` (FILL AT DEPLOY; only on Bharath's instruction) |
-| Deployed SHA | FILL AT DEPLOY (the exact SHA that was deployed) |
-| Pushed | Yes, `phase/1-foundation` to `origin` (up to `e5a6e10` on 2026-12-18) |
+| Tag | `handoff-1` (not created yet; only on Bharath's instruction) |
+| Deployed SHA | `e5a6e10` (built and deployed 2026-12-18; `8bc978c`, committed just before the changeset was executed, changes only this note) |
+| Pushed | Yes, `phase/1-foundation` to `origin`, including this note (2026-12-18) |
 
 ## Stack
 
-Stack `bk-dev`, region `ap-south-1`. Outputs of the template: `ApiBaseUrl`, `UserPoolId`, `UserPoolClientId`, `PhotosBucketName`, `TableName`. Values: FILL AT DEPLOY (read them with `aws cloudformation describe-stacks --stack-name bk-dev`; they are not copied here).
+Stack `bk-dev`, region `ap-south-1`, account `424822286383`, `CREATE_COMPLETE` on 2026-12-18.
+
+| Output | Value |
+|---|---|
+| `ApiBaseUrl` | `https://arz39fgysd.execute-api.ap-south-1.amazonaws.com` |
+| `UserPoolId` | `ap-south-1_SO2i2zUa3` |
+| `UserPoolClientId` | `4g40uj8sf94f8sh23hme1bvdfb` |
+| `PhotosBucketName` | `bk-dev-photos-424822286383` |
+| `TableName` | `bk-dev-main` |
+
+Deployed with `Env=dev`, `AllowedOrigins=http://localhost:5173` and `OpsEmail` set (the address is not kept in the repo); the other parameters have their defaults, so `EmailDomain` and `EmailFromAddress` are empty.
 
 Parameters: `Env`, `AllowedOrigins`, `OpsEmail` (empty in the repo; set it at deploy), `EmailDomain`, `EmailFromAddress`, `AppBaseUrl` (optional, empty means relative invite links), `ReservedConcurrency` (empty works on a new account), `ModelPrimary` and `ModelSecondary` (both must start with `in.`; the template refuses anything else).
 
 SSM keys under `/bk/dev/` created by the template: `model/primary`, `model/secondary`, `model/residencyPolicy` (`INDIA_ONLY`), `vision/promptVersion`, `vision/totalBudgetMs` (24000), `engine/rulesVersion`, `engine/timelineModelVersion`, `limits/{checksPerDay,acksPer10Min,invitesPerDay,roomsPerUser,demoChecksPerDay}`, `afterFix/{maxParentAgeHours,maxDepth}`, `watch/*`, `shower/*`, `push/endpointHostAllowlist`, `api/allowedOrigins`, `cost/monthlyBudgetUsd`, `alerts/{email,sms}/enabled`, `rescue/maxTtlSec`, and a presets version marker.
-Not created by the template: `push/vapidPublicKey` (the deploy script creates it; the API returns `null` until then) and the VAPID private key (never readable by the functions). Code also reads `checkin/spokenListenSec` and has a default for it (no key exists yet).
+Not created by the template: `push/vapidPublicKey` (already present in SSM as `/bk/dev/push/vapidPublicKey`) and the VAPID private key (never readable by the functions). Code also reads `checkin/spokenListenSec` and has a default for it (no key exists yet).
 
 ## Test accounts
 
@@ -37,7 +47,7 @@ Created by `python tools/seed_demo.py --env dev` (refuses any other env). Passwo
 | `buddy1` | yes | accepted contact of `owner1`, `BUDDY`, `testContact = true` |
 | `outsider1` | no | no relation |
 
-FILL AT DEPLOY: confirm the seed ran and the SES addresses are verified.
+**Not created yet:** the seed script has not been run, so none of these users exists in `bk-dev`. SES address verification has not been checked.
 
 ## Built
 
@@ -86,18 +96,32 @@ Nothing cut from the Phase 1 scope except what is listed under "Not done". The s
 
 ## Not done, open points
 
-1. **Deploy.** Not deployed. The template lints and builds; whether CloudFormation accepts it (names, limits, IAM) is untested until the first deploy.
-2. **Live Bedrock.** Never called. Unverified: that `ModelPrimary` works in `ap-south-1`, and **U1: `in.anthropic.claude-sonnet-5`** (the default for `ModelSecondary`) exists as an inference profile. Check in the console and correct the parameter if needed.
+1. **Deploy.** Done on 2026-12-18. Only stack creation is verified; no API route, IAM permission or the ops email subscription has been exercised.
+2. **Live Bedrock. Pending: Bedrock access is not yet granted to account `424822286383` (AWS Support case open).** Not done: the live vision check, p50 latency (item 4) and U1. Unverified: that `ModelPrimary` works in `ap-south-1`, and **U1: `in.anthropic.claude-sonnet-5`** (the default for `ModelSecondary`) exists as an inference profile. Once access is granted, check in the console and correct the parameter if needed.
 3. **Preset photos and two preset fields.** The three photos in `frontend/public/demo/` are not taken yet. Phase 2: `api-watches` derives `photoPath` from `presetId` and Hari defines the `titleTextId` values for `GET /v1/demo/presets` (14.9); neither is in the presets file. `fastForwardTarget` of the bathroom is the constant `END_OF_SHOWER`, and the bathroom `watch` has no `simStartLocal` (12.12.1 gives none). Details in `deviations.md`.
-4. **Latency.** p50 under 8 s (NFR-01) is not measured; the smoke check prints one timing per run.
+4. **Latency.** p50 under 8 s (NFR-01) is not measured (waiting on Bedrock access); the smoke check prints one timing per run.
 5. **Text library is partial.** `en.json` holds the level, fire, action, disclaimer, emergency, rescue and comparison texts (blueprint 11.1 to 11.5, the comparison table, the rescue table) plus `TXT_WATCH_IS_NOT_A_FIX`, and the 11.6 scan covers them. Still missing: the `TXT_NOTE_*`, `TXT_Q_*`, `TXT_ERR_*`, email, SMS and speech texts.
    **Blueprint gaps for Bharath to decide** (the blueprint names the id and where it is shown, but gives no text; none was invented): `TXT_CRITICAL_HEADLINE` (11.4, the full-screen banner) and `TXT_RESCUE_EXPIRED` (F31, the rescue card for an invalid or expired token, with "Call 112" and "Open the app" links).
 6. **Hindi and review.** `hi.json` has every key but each value is `[HI-TODO] ` plus the English. A native speaker must review before the demo; the Latin-script level labels of 11.1 are kept in `deviations.md` as input for that review. All English texts added in Phase 1 (retake, level, fire, action, disclaimer, emergency, rescue, comparison, `TXT_WATCH_IS_NOT_A_FIX`) are marked `[NEEDS-REVIEW]`; the marker must be removed when they are approved.
 7. **Acceptance test W19** (expected level per preset on the deployed model) is not written.
 
+## Handed over to Hari
+
+These Phase 1 items are still open and pass to Hari. None of them is done.
+
+| Item | Needs first |
+|---|---|
+| Run `python tools/seed_demo.py --env dev` and check SES address verification | Access to account `424822286383`; passwords and the four addresses from Bharath |
+| Live vision check, U1 and p50 latency (items 2 and 4) | Bedrock access granted |
+| Run the smoke check and the acceptance check | Seeded users, Bedrock access, a JPEG photo |
+| Take the three preset photos (item 3) | Nothing |
+| Write acceptance test W19 (item 7) | Bedrock access |
+
+**Stays with Bharath:** the AWS Support case; the texts for `TXT_CRITICAL_HEADLINE` and `TXT_RESCUE_EXPIRED` (item 5); arranging the Hindi and English review (item 6); `AI_TOOLS.md`; the `handoff-1` tag.
+
 ## Known defects
 
-None known from tests. Untested on AWS, so none can be reproduced yet. FILL AT DEPLOY.
+None known from tests. The deployed stack has not been exercised, so defects on AWS may not have shown up yet.
 
 ## Acceptance check
 
@@ -107,7 +131,7 @@ Set up once (dev account credentials in the shell; nothing below goes into a fil
 export BK_ENV=dev SMOKE_USERNAME='<owner1 sign-in email>' SMOKE_PASSWORD='<from the password manager>'
 ```
 
-1. `git checkout handoff-1 && sam build && sam deploy --config-env dev` shows no changes.
+1. `git checkout handoff-1 && sam build && sam deploy --config-env dev --parameter-overrides "Env=dev AllowedOrigins=http://localhost:5173 OpsEmail=<ops email>"` shows no changes. Pass the same ops email as the deploy: without the override, `samconfig.toml` leaves `OpsEmail` empty and the email subscription would be removed.
 2. `pytest backend/tests` passes (194 at the last run; needs `pytest moto joserfc aws-lambda-powertools jsonschema python-ulid boto3 pyyaml`).
 3. `tools/smoke_check.sh PRE_ANGITHI_ROOM` prints `coLevel CRITICAL`, four disclaimer ids, a timeline marker `02:00`, a non-null `photoDeletedAt`, and ends with every check `ok` (exit 0). `PRE_GEYSER_BATHROOM` and `PRE_ROOM_HEATER` have no fixed expectation: the script prints what the pipeline returned and still checks deletion, disclaimers and timing.
 4. `GET /v1/contacts` as `owner1` shows `family1` and `buddy1` accepted with `testContact = true`.
@@ -134,4 +158,4 @@ export BK_ENV=dev SMOKE_USERNAME='<owner1 sign-in email>' SMOKE_PASSWORD='<from 
 
 ## AI tools
 
-For Bharath to add to `AI_TOOLS.md`: Claude Code (Anthropic), used to draft code, tests and these notes under Bharath's review; every commit was approved by Bharath before it was made. FILL AT DEPLOY: add anything else used.
+For Bharath to add to `AI_TOOLS.md`: Claude Code (Anthropic), used to draft code, tests and these notes under Bharath's review; every commit was approved by Bharath before it was made. No other AI tool is recorded; Bharath to confirm.
