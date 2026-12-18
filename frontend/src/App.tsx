@@ -9,6 +9,7 @@ import { CheckResultPage } from "./pages/CheckResultPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { IncidentPage } from "./pages/IncidentPage";
+import { ManualCheckPage } from "./pages/ManualCheckPage";
 import { RescueCardPage } from "./pages/RescueCardPage";
 import { RoomDetailPage } from "./pages/RoomDetailPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -70,7 +71,7 @@ export function App() {
           />
           <Route
             path="/checks/manual"
-            element={<RouteStub title="Manual check" routePath="/checks/manual" />}
+            element={<ManualCheckPage lang={language} />}
           />
           <Route
             path="/watch"
