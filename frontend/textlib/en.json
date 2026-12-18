@@ -15,6 +15,13 @@
   "TXT_NAV_SETTINGS": "Settings",
   "TXT_NAV_DEMO": "Demo mode",
 
+  "TXT_RETAKE_TOO_DARK": "The photo is too dark. Turn on a light and take it again.",
+  "TXT_RETAKE_BLURRED": "The photo is blurred. Hold the phone steady and take it again.",
+  "TXT_RETAKE_PARTIAL_VIEW": "The photo shows only part of the room. Step back and take it again.",
+  "TXT_RETAKE_OBSTRUCTED": "Something is blocking the view. Move it aside and take the photo again.",
+  "TXT_RETAKE_NOT_A_ROOM": "This does not look like a room. Take a photo of the room itself.",
+  "TXT_RETAKE_SCREEN_OR_PRINT": "This looks like a photo of a screen or a print. Take a photo of the real room.",
+
   "TXT_LEVEL_CRITICAL": "Critical hazard: act now",
   "TXT_LEVEL_HIGH": "High risk observed",
   "TXT_LEVEL_MODERATE": "Moderate risk observed",
