@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
+import { AfterFixPage } from "./pages/AfterFixPage";
 import { BedsidePage } from "./pages/BedsidePage";
 import { CheckInPage } from "./pages/CheckInPage";
 import { CheckPage } from "./pages/CheckPage";
+import { CheckResultPage } from "./pages/CheckResultPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { IncidentPage } from "./pages/IncidentPage";
@@ -60,16 +62,11 @@ export function App() {
           />
           <Route
             path="/checks/:checkId"
-            element={<RouteStub title="Check result" routePath="/checks/:checkId" />}
+            element={<CheckResultPage lang={language} />}
           />
           <Route
             path="/checks/:checkId/after-fix"
-            element={
-              <RouteStub
-                title="After-fix check"
-                routePath="/checks/:checkId/after-fix"
-              />
-            }
+            element={<AfterFixPage lang={language} />}
           />
           <Route
             path="/checks/manual"
