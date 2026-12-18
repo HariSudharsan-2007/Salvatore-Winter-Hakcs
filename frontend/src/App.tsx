@@ -9,7 +9,9 @@ import { CheckResultPage } from "./pages/CheckResultPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { IncidentPage } from "./pages/IncidentPage";
+import { InvitePage } from "./pages/InvitePage";
 import { ManualCheckPage } from "./pages/ManualCheckPage";
+import { PeoplePage } from "./pages/PeoplePage";
 import { RescueCardPage } from "./pages/RescueCardPage";
 import { RoomDetailPage } from "./pages/RoomDetailPage";
 import { RoomsPage } from "./pages/RoomsPage";
@@ -99,11 +101,11 @@ export function App() {
           />
           <Route
             path="/people"
-            element={<RouteStub title="Contacts" routePath="/people" />}
+            element={<PeoplePage lang={language} />}
           />
           <Route
             path="/invite/:code"
-            element={<RouteStub title="Contact invite" routePath="/invite/:code" />}
+            element={<InvitePage lang={language} />}
           />
           <Route
             path="/settings"
