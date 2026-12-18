@@ -252,7 +252,7 @@
       ],
       "Catch": [
         {
-          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ErrorEquals": ["States.ALL"],
           "ResultPath": "$.ping1Error",
           "Next": "OpenIncident"
         }
@@ -381,7 +381,7 @@
       ],
       "Catch": [
         {
-          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ErrorEquals": ["States.ALL"],
           "ResultPath": "$.ping2Error",
           "Next": "AlertFamily"
         }
@@ -418,7 +418,7 @@
       ],
       "Catch": [
         {
-          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ErrorEquals": ["States.ALL"],
           "ResultPath": "$.familyError",
           "Next": "AlertBuddy"
         }
@@ -455,7 +455,7 @@
       ],
       "Catch": [
         {
-          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ErrorEquals": ["States.ALL"],
           "ResultPath": "$.buddyError",
           "Next": "PrepareRealert"
         }
@@ -534,7 +534,7 @@
       ],
       "Catch": [
         {
-          "ErrorEquals": ["States.Timeout", "States.TaskFailed", "States.ALL"],
+          "ErrorEquals": ["States.ALL"],
           "ResultPath": "$.realertError",
           "Next": "PrepareRealert"
         }
