@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { BedsidePage } from "./pages/BedsidePage";
+import { CheckPage } from "./pages/CheckPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { RescueCardPage } from "./pages/RescueCardPage";
@@ -50,7 +51,7 @@ export function App() {
           />
           <Route
             path="/check"
-            element={<RouteStub title="Room check" routePath="/check" />}
+            element={<CheckPage lang={language} />}
           />
           <Route
             path="/checks/:checkId"
