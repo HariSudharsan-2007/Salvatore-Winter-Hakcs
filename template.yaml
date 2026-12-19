@@ -1032,6 +1032,395 @@ Resources:
       Tier: Standard
       Tags: {app: band-kamra, env: !Ref Env, component: config}
 
+      # ---------------------------------------------------------------- Phase 2: Workflow & APIs
+  WfNotifierRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: WfNotifierPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:BatchGetItem]
+                Resource: [!GetAtt MainTable.Arn, !Sub '${MainTable.Arn}/index/*']
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/*'
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              - Effect: Allow
+                Action: [states:SendTaskSuccess, states:SendTaskFailure]
+                Resource: '*'
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: '*'
+              - Effect: Allow
+                Action: [cognito-idp:ListUsers, cognito-idp:AdminListGroupsForUser]
+                Resource: !GetAtt UserPool.Arn
+
+  WfNotifierLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-wf-notifier'
+      RetentionInDays: 14
+
+  WfNotifierFn:
+    Type: AWS::Serverless::Function
+    DependsOn: WfNotifierLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-wf-notifier'
+      CodeUri: backend/functions/wf_notifier/
+      Handler: app.lambda_handler
+      MemorySize: 512
+      Timeout: 20
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt WfNotifierRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: wf-notifier
+          USER_POOL_ID: !Ref UserPool
+          VAPID_PRIVATE_KEY_PARAM: !Sub '/bk/${Env}/push/vapidPrivateKey'
+          VAPID_SUBJECT: 'mailto:alerts@bandkamra.local'
+          SES_FROM_ADDRESS: !Ref EmailFromAddress
+          APP_BASE_URL: !Ref AppBaseUrl
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: wf-notifier
+
+  WfStepsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: WfStepsPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+                Resource: [!GetAtt MainTable.Arn, !Sub '${MainTable.Arn}/index/*']
+              - Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bk/${Env}/*'
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              - Effect: Allow
+                Action: [states:SendTaskSuccess]
+                Resource: '*'
+              - Effect: Allow
+                Action: [lambda:InvokeFunction]
+                Resource: !GetAtt WfNotifierFn.Arn
+
+  WfStepsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-wf-steps'
+      RetentionInDays: 14
+
+  WfStepsFn:
+    Type: AWS::Serverless::Function
+    DependsOn: WfStepsLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-wf-steps'
+      CodeUri: backend/functions/wf_steps/
+      Handler: app.lambda_handler
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt WfStepsRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: wf-steps
+          NOTIFIER_FUNCTION_ARN: !GetAtt WfNotifierFn.Arn
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: wf-steps
+
+  NightWatchStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub 'bk-${Env}-nightwatch'
+      Type: STANDARD
+      DefinitionUri: statemachine/nightwatch.asl.json
+      DefinitionSubstitutions:
+        WfStepsFnArn: !GetAtt WfStepsFn.Arn
+        WfNotifierFnArn: !GetAtt WfNotifierFn.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref WfStepsFn
+        - LambdaInvokePolicy:
+            FunctionName: !Ref WfNotifierFn
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: nightwatch
+
+  ExecutionStatusRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub 'bk-${Env}-nightwatch-status'
+      EventPattern:
+        source: [aws.states]
+        detail-type: ['Step Functions Execution Status Change']
+        detail:
+          stateMachineArn: [!Ref NightWatchStateMachine]
+          status: [FAILED, TIMED_OUT, ABORTED]
+      Targets:
+        - Id: ReconcileExecution
+          Arn: !GetAtt WfStepsFn.Arn
+
+  ExecutionStatusRulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WfStepsFn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ExecutionStatusRule.Arn
+
+  ApiWatchesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ApiWatchesPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+                Resource: [!GetAtt MainTable.Arn, !Sub '${MainTable.Arn}/index/*']
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:Encrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub '${PhotosBucket.Arn}/u/*'
+              - Effect: Allow
+                Action: [states:StartExecution, states:StopExecution, states:DescribeExecution, states:SendTaskSuccess]
+                Resource: '*'
+
+  ApiWatchesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-api-watches'
+      RetentionInDays: 14
+
+  ApiWatchesFn:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiWatchesLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-api-watches'
+      CodeUri: backend/functions/api_watches/
+      Handler: app.lambda_handler
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiWatchesRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: api-watches
+          STATE_MACHINE_ARN: !Ref NightWatchStateMachine
+          PHOTO_BUCKET: !Ref PhotosBucket
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: api-watches
+      Events:
+        CreateWatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/watches}
+        GetActiveWatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/watches/active}
+        GetWatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: '/v1/watches/{watchId}'}
+        CancelWatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: DELETE, Path: '/v1/watches/{watchId}'}
+        RequestHelp:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/watches/{watchId}/help'}
+        GetIncident:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: '/v1/watches/{watchId}/incident'}
+        CloseIncident:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/watches/{watchId}/incident/close'}
+        ListDemoPresets:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/demo/presets}
+        CreateDemoSession:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/demo/sessions}
+        StartDemoWatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/demo/sessions/{sessionId}/watch'}
+        FastForwardDemo:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: '/v1/demo/sessions/{sessionId}/fast-forward'}
+        ResetDemo:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/demo/reset}
+
+  ApiAcksRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ApiAcksPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+                Resource: [!GetAtt MainTable.Arn]
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              - Effect: Allow
+                Action: [states:SendTaskSuccess]
+                Resource: '*'
+
+  ApiAcksLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-api-acks'
+      RetentionInDays: 14
+
+  ApiAcksFn:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiAcksLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-api-acks'
+      CodeUri: backend/functions/api_acks/
+      Handler: app.lambda_handler
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiAcksRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: api-acks
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: api-acks
+      Events:
+        SubmitAck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /v1/acks
+            Auth:
+              Authorizer: NONE
+
+  ApiRescueRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ApiRescuePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+                Resource: [!GetAtt MainTable.Arn]
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt KmsKey.Arn
+              - Effect: Allow
+                Action: [states:SendTaskSuccess]
+                Resource: '*'
+
+  ApiRescueLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/bk-${Env}-api-rescue'
+      RetentionInDays: 14
+
+  ApiRescueFn:
+    Type: AWS::Serverless::Function
+    DependsOn: ApiRescueLogGroup
+    Properties:
+      FunctionName: !Sub 'bk-${Env}-api-rescue'
+      CodeUri: backend/functions/api_rescue/
+      Handler: app.lambda_handler
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiRescueRole.Arn
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: api-rescue
+          RESCUE_AFTER_CLOSE_SEC: '1800'
+      Tags:
+        app: band-kamra
+        env: !Ref Env
+        component: api-rescue
+      Events:
+        GetRescueCard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /v1/rescue
+            Auth:
+              Authorizer: NONE
+        SubmitRescueAck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /v1/rescue/acks
+            Auth:
+              Authorizer: NONE
+
 Outputs:
   ApiBaseUrl:
     Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
@@ -1043,3 +1432,5 @@ Outputs:
     Value: !Ref PhotosBucket
   TableName:
     Value: !Ref MainTable
+  StateMachineArn:
+    Value: !Ref NightWatchStateMachine
