@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Band Kamra">
+  <rect width="512" height="512" rx="96" fill="#1b1f24" />
+  <path d="M108 250L256 118l148 132v154H108V250z" fill="none" stroke="#f7f5f2" stroke-width="26" stroke-linejoin="round" />
+  <rect x="208" y="288" width="96" height="116" rx="10" fill="#d97706" />
+  <circle cx="384" cy="128" r="36" fill="#dc2626" />
+</svg>
