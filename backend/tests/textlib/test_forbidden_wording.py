@@ -84,13 +84,13 @@ def test_library_holds_every_level_fire_action_disclaimer_emergency_rescue_and_c
     assert SAFE_ALLOWED <= set(library)  # the three ids that 11.6 exempts are really scanned (and only they may say "safe")
 
 
-def test_english_drafts_follow_the_blueprint_text_and_are_marked_for_review():
+def test_english_drafts_follow_the_blueprint_text_and_hindi_is_translated():
     from blueprint_texts import blueprint_texts
     expected, en, hi = blueprint_texts(), load("en"), load("hi")
     assert [i for i in _backend_ids() if i not in expected] == []
     for text_id in _backend_ids():
-        assert en[text_id] == "[NEEDS-REVIEW] " + expected[text_id], text_id
-        assert hi[text_id] == "[HI-TODO] " + en[text_id], text_id
+        assert en[text_id] == expected[text_id], text_id
+        assert any("\u0900" <= ch <= "\u097f" for ch in hi[text_id]), text_id
 
 
 def test_only_the_three_ids_use_the_word_safe():

@@ -13,7 +13,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from bk import config, db, metrics, quota, rooms, vision
+from bk import config, db, gemini, metrics, quota, rooms, vision
 from bk.auth import Request, request_from_event
 from bk.engine import AnswerNotExpected, EngineInputError, assess, compare, load_rules
 from bk.engine.core import PRESENT
@@ -41,6 +41,7 @@ TIMELINE_QUERY = {"sizeClass", "lengthM", "widthM", "heightM", "startLocal"}
 _log = None
 _s3 = None
 _bedrock = None
+_gemini = None
 
 
 def log():
@@ -55,6 +56,13 @@ def s3_client():
     if _s3 is None:
         _s3 = boto3.client("s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
     return _s3
+
+
+def gemini_client():
+    global _gemini
+    if _gemini is None:
+        _gemini = gemini.Client()
+    return _gemini
 
 
 def bedrock_client():
@@ -387,15 +395,24 @@ def analyze_check(req: Request):
         if not data.startswith(b"\xff\xd8\xff"):
             failure, inv = "PHOTO_INVALID", invocation(prompt_version)
         else:
-            try:  # residency fails closed (6.2 step 3)
-                primary, secondary = config.model_ids()
+            provider = config.get("vision/provider", "gemini")
+            try:  # an unknown provider fails closed, and so does Bedrock residency (6.2 step 3)
+                if provider not in ("gemini", "bedrock"):
+                    raise config.ConfigInvalid("CONFIG_INVALID")
+                models = config.model_ids() if provider == "bedrock" else None
                 prompt = vision.load_prompt(prompt_version)
             except (config.ConfigInvalid, vision.PromptUnavailable):
                 failure, inv = "MODEL_UNAVAILABLE", invocation(prompt_version)
             else:
                 budget = config.get_int("vision/totalBudgetMs", 24000)
-                observation, inv, failure = vision.invoke_chain(bedrock_client(), data, primary, secondary, prompt, budget)
-                inv = {**invocation(prompt_version), **{k: inv[k] for k in ("finalModelId", "attempts", "totalLatencyMs")}}
+                if provider == "bedrock":
+                    observation, inv, failure = vision.invoke_chain(bedrock_client(), data, *models, prompt, budget)
+                    inv.pop("schemaVersion")
+                else:
+                    models = config.get_list("vision/geminiModels") or gemini.DEFAULT_MODELS
+                    observation, inv, failure = gemini.analyze(gemini_client(), data, models, prompt, budget)
+                inv = {**invocation(prompt_version), **inv}
+                emit(log(), "VISION_RESULT", provider=provider, finalModelId=inv["finalModelId"], checkId=check_id)
                 for attempt in inv["attempts"]:
                     event("MODEL_ATTEMPT", sub, checkId=check_id, n=attempt["n"], cls=attempt["class"])
                     metrics.emit("ModelAttempt", 1, modelId=attempt["modelId"], **{"class": attempt["class"]})

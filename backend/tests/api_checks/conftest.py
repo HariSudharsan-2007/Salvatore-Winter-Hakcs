@@ -30,7 +30,8 @@ def aws(monkeypatch):
         db.set_kms_client(None)
         config._last_good.clear()
         values = {"/bk/dev/model/primary": "in.anthropic.claude-haiku-4-5-20251001-v1:0",
-                  "/bk/dev/model/secondary": "in.anthropic.claude-sonnet-5"}
+                  "/bk/dev/model/secondary": "in.anthropic.claude-sonnet-5",
+                  "/bk/dev/vision/provider": "bedrock"}  # the Bedrock tests; test_gemini.py removes it
         monkeypatch.setattr(config, "_fetch", lambda name: values[name] if name in values
                             else (_ for _ in ()).throw(Exception("ParameterNotFound")))
         yield {"ssm": values}
@@ -42,7 +43,7 @@ def app(aws):
     module = importlib.util.module_from_spec(spec)
     sys.modules["api_checks_app"] = module
     spec.loader.exec_module(module)
-    module._s3 = module._bedrock = None
+    module._s3 = module._bedrock = module._gemini = None
     return module
 
 

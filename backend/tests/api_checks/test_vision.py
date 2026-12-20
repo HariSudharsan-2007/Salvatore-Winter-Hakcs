@@ -201,10 +201,10 @@ def test_template_grants_bedrock_only_on_in_profiles():
     assert sorted(kms["Action"]) == ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"] and kms["Resource"] == "KmsKey.Arn"
 
 
-def test_retake_texts_exist_and_are_marked_for_review():
+def test_retake_texts_exist_in_both_languages():
     en = json.loads((ROOT / "frontend/textlib/en.json").read_text(encoding="utf-8"))
     hi = json.loads((ROOT / "frontend/textlib/hi.json").read_text(encoding="utf-8"))
     assert [i.replace("TXT_RETAKE_", "") for i in textlib_ids.RETAKE_IDS] == textlib_ids.IMAGE_ISSUES
     for text_id in textlib_ids.RETAKE_IDS:
-        assert en[text_id].startswith("[NEEDS-REVIEW] ") and hi[text_id] == "[HI-TODO] " + en[text_id]
+        assert not en[text_id].startswith("[") and any("\u0900" <= ch <= "\u097f" for ch in hi[text_id])
         assert not re.search(r"\b(safe|ppm|fixed|guaranteed)\b", en[text_id], re.I)
