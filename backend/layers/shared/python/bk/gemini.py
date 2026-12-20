@@ -13,10 +13,12 @@ from pathlib import Path
 
 from bk import config, vision
 
-DEFAULT_MODEL = "gemini-3.8-flash"
+# Tried in order; SSM vision/geminiModels (comma separated) replaces the list.
+DEFAULT_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash")
+KEY_PARAMETER = "vision/geminiApiKey"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 CACHE_FILE = Path(__file__).resolve().parent / "presets" / "preset-vision-cache.json"
-ATTEMPT_TIMEOUT_SEC = 12
+ATTEMPT_TIMEOUT_SEC = 8
 MIN_ATTEMPT_SEC = 4
 
 
@@ -24,7 +26,7 @@ class Client:
     def generate(self, model: str, body: dict, timeout: float) -> dict:
         request = urllib.request.Request(
             URL.format(model=model), data=json.dumps(body).encode(), method="POST",
-            headers={"Content-Type": "application/json", "x-goog-api-key": config.get_secret("gemini/apiKey")})
+            headers={"Content-Type": "application/json", "x-goog-api-key": config.get_secret(KEY_PARAMETER)})
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.load(response)
 
@@ -72,18 +74,19 @@ def cached_preset(image: bytes):
     return preset_cache().get(hashlib.sha256(image).hexdigest())
 
 
-def analyze(client, image: bytes, model: str, prompt: dict, budget_ms: int, clock=time.monotonic):
+def analyze(client, image: bytes, models, prompt: dict, budget_ms: int, clock=time.monotonic):
     """Return (observation or None, modelInvocation dict, failureReason or None), like vision.invoke_chain.
 
-    One retry, only for bad JSON. Any error that is left falls back to the preset cache.
+    The next model is tried on a timeout, 429, 5xx, network error or unknown model. Bad JSON gets one retry on the
+    same model. A rejected key or request stops at once. Whatever is left unanswered falls back to the preset cache.
     """
     started = clock()
-    attempts, observation = [], None
-    while len(attempts) < 2:
+    queue, attempts, observation, retried = list(models), [], None, False
+    while queue:
         remaining = budget_ms / 1000 - (clock() - started)
         if remaining < MIN_ATTEMPT_SEC:
             break
-        t0 = clock()
+        model, t0, next_model = queue[0], clock(), False
         record = {"n": len(attempts) + 1, "modelId": model, "class": "OK", "latencyMs": 0, "awsRequestId": None,
                   "inputTokens": None, "outputTokens": None}
         try:
@@ -94,14 +97,20 @@ def analyze(client, image: bytes, model: str, prompt: dict, budget_ms: int, cloc
             observation = vision.validate_observation(extract_observation(response))
         except Exception as exc:  # noqa: BLE001 - classified, the message is never kept or logged
             record["class"] = classify_error(exc)
+            next_model = record["class"] == "TRANSIENT" or getattr(exc, "code", None) == 404
             observation = None
         record["latencyMs"] = int((clock() - t0) * 1000)
         attempts.append(record)
-        if record["class"] != "VALIDATION_ERROR":
+        if next_model:
+            queue.pop(0)
+        elif record["class"] == "VALIDATION_ERROR" and not retried:
+            retried = True
+        else:
             break
     last = attempts[-1]["class"] if attempts else "TRANSIENT"
     failure = None if observation is not None else vision.FAILURE_BY_CLASS[last]
-    invocation = {"residency": "GLOBAL", "finalModelId": model if attempts else None, "attempts": attempts}
+    final_model = attempts[-1]["modelId"] if attempts else None
+    invocation = {"residency": "GLOBAL", "finalModelId": final_model, "attempts": attempts}
     cached = cached_preset(image) if observation is None else None
     if cached:
         observation, failure = vision.validate_observation(cached["observation"]), None

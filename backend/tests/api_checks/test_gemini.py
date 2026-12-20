@@ -37,7 +37,7 @@ class FakeGemini:
 
 
 def run(fake, image=JPEG):
-    return gemini.analyze(fake, image, gemini.DEFAULT_MODEL, PROMPT, 24000)
+    return gemini.analyze(fake, image, gemini.DEFAULT_MODELS, PROMPT, 24000)
 
 
 def photo(preset):
@@ -61,15 +61,46 @@ def test_bad_json_is_retried_once(bad):
     assert run(fake)[2] == "VISION_OUTPUT_INVALID" and len(fake.requests) == 2
 
 
-def test_errors_are_not_retried_and_real_photos_get_no_cache():
-    fake = FakeGemini(throttled())
+def unavailable(code=503):
+    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO())
+
+
+@pytest.mark.parametrize("error", [unavailable(), TimeoutError(), unavailable(429), unavailable(404)])
+def test_next_model_is_tried_in_order(error):
+    fake = FakeGemini(error, reply(observation()))
+    seen, inv, failure = run(fake)
+    assert seen and failure is None and [r[0] for r in fake.requests] == list(gemini.DEFAULT_MODELS[:2])
+    assert inv["finalModelId"] == gemini.DEFAULT_MODELS[1] and fake.requests[0][2] <= 8
+
+
+def test_rejected_key_stops_at_once():
+    fake = FakeGemini(unavailable(403))
+    assert run(fake)[2] == "MODEL_UNAVAILABLE" and len(fake.requests) == 1
+
+
+def test_all_models_failing_gives_a_real_photo_no_cache():
+    fake = FakeGemini(throttled(), TimeoutError(), unavailable())
     seen, _, failure = run(fake)
-    assert seen is None and failure == "MODEL_UNAVAILABLE" and len(fake.requests) == 1
+    assert seen is None and failure == "MODEL_UNAVAILABLE" and len(fake.requests) == 3
+
+
+def test_thought_signature_parts_are_read_for_their_text_only():
+    response = reply(observation())
+    parts = response["candidates"][0]["content"]["parts"]
+    parts[0]["thoughtSignature"] = "abc"
+    parts.insert(0, {"thought": True, "text": "thinking"})
+    parts.append({"thoughtSignature": "def"})
+    assert run(FakeGemini(response))[2] is None
+
+
+def test_key_name_matches_the_parameter_and_the_template_grants_it():
+    template = (ROOT / "template.yaml").read_text(encoding="utf-8")
+    assert gemini.KEY_PARAMETER == "vision/geminiApiKey" and "parameter/bk/${Env}/*" in template
 
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_each_preset_photo_falls_back_to_its_cache(preset):
-    seen, inv, failure = run(FakeGemini(throttled()), photo(preset))
+    seen, inv, failure = run(FakeGemini(throttled(), throttled(), throttled()), photo(preset))
     assert failure is None and seen and inv["finalModelId"] == f"cache:{preset}"
 
 

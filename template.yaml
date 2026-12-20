@@ -413,6 +413,7 @@ Resources:
                 Resource:
                   - !GetAtt MainTable.Arn
                   - !Sub '${MainTable.Arn}/index/GSI3'
+              # This Key statement and ConfigRead below also cover the Gemini API key (SecureString under KmsKey).
               # kms:Encrypt is not in blueprint 7.3: PUT /v1/rooms encrypts locationNote into locationNoteCipher (10.10, 15.2, 17.1).
               - Sid: Key
                 Effect: Allow
@@ -698,13 +699,13 @@ Resources:
       Tier: Standard
       Tags: {app: band-kamra, env: !Ref Env, component: config}
 
-  # The API key is not here: create /bk/{env}/gemini/apiKey by hand as a SecureString.
-  ParamGeminiModel:
+  # The API key is not here: /bk/{env}/vision/geminiApiKey is a SecureString created by hand under alias/bk-{env}.
+  ParamGeminiModels:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: !Sub '/bk/${Env}/gemini/model'
+      Name: !Sub '/bk/${Env}/vision/geminiModels'
       Type: String
-      Value: 'gemini-3.8-flash'
+      Value: 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash'
       Tier: Standard
       Tags: {app: band-kamra, env: !Ref Env, component: config}
 

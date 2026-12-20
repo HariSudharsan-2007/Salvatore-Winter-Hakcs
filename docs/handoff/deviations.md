@@ -116,6 +116,7 @@ Whatever replaces the placeholders must pass the 11.6 scan, which includes the H
 ## Gemini provider and text tags (2026-12-20)
 
 * **Vision provider (6.2, 9).** SSM `vision/provider` selects `gemini` (default) or `bedrock`. Gemini processes the photo outside the India-only residency rule; its records carry `residency: GLOBAL`. README, blueprint and `GET /v1/config/public` still say India only and need updating.
+* **Gemini models and key.** SSM `vision/geminiModels` is tried in order (8 s each); the key is the hand-made SecureString `vision/geminiApiKey`.
 * **Gemini request.** The schema is sent in the instruction text and the reply is validated as in 9.5. One retry for bad JSON.
 * **Preset cache (12.12.1 says results are not hard-coded).** When Gemini fails, the three shipped preset photos (matched by SHA-256) get a hand-written observation, recorded as `finalModelId: cache:{presetId}`.
 * **Text review.** The `[NEEDS-REVIEW]` and `[HI-TODO]` tags were removed from the libraries. No native-speaker or wording review is recorded.

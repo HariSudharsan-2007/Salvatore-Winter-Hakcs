@@ -409,9 +409,10 @@ def analyze_check(req: Request):
                     observation, inv, failure = vision.invoke_chain(bedrock_client(), data, *models, prompt, budget)
                     inv.pop("schemaVersion")
                 else:
-                    model = config.get("gemini/model", gemini.DEFAULT_MODEL)
-                    observation, inv, failure = gemini.analyze(gemini_client(), data, model, prompt, budget)
+                    models = config.get_list("vision/geminiModels") or gemini.DEFAULT_MODELS
+                    observation, inv, failure = gemini.analyze(gemini_client(), data, models, prompt, budget)
                 inv = {**invocation(prompt_version), **inv}
+                emit(log(), "VISION_RESULT", provider=provider, finalModelId=inv["finalModelId"], checkId=check_id)
                 for attempt in inv["attempts"]:
                     event("MODEL_ATTEMPT", sub, checkId=check_id, n=attempt["n"], cls=attempt["class"])
                     metrics.emit("ModelAttempt", 1, modelId=attempt["modelId"], **{"class": attempt["class"]})
