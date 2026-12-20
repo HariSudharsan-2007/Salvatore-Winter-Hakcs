@@ -44,6 +44,14 @@ def get(key: str, default=None):
     return value
 
 
+def get_secret(key: str) -> str:
+    """SecureString parameter (the Gemini API key). Never logged; fails as ConfigUnavailable."""
+    try:
+        return parameters.get_parameter(_name(key), max_age=CACHE_SEC, decrypt=True)
+    except Exception:  # noqa: BLE001
+        raise ConfigUnavailable(key) from None
+
+
 def get_int(key: str, default=None):
     value = get(key)
     return default if value is None else int(value)

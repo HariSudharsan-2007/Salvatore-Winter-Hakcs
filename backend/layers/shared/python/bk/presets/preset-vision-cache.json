@@ -1,0 +1,170 @@
+{
+ "note": "Hand-written from the three preset photos, not model output. Used only when Gemini fails.",
+ "bySha256": {
+  "7d9ce7be5f2c1aab84486685d10e515acc37fcedce8edb775182a825a9185c30": {
+   "presetId": "PRE_ANGITHI_ROOM",
+   "observation": {
+    "schemaVersion": "vision.v1",
+    "imageQuality": {
+     "usable": true,
+     "issues": []
+    },
+    "roomType": {
+     "value": "BEDROOM",
+     "confidence": 0.9
+    },
+    "roomSize": {
+     "value": "SMALL",
+     "confidence": 0.6
+    },
+    "combustionSources": [
+     {
+      "sourceId": "S1",
+      "sourceType": "CHARCOAL_ANGITHI",
+      "presenceConfidence": 0.95,
+      "location": "INSIDE_ROOM",
+      "activeState": "INACTIVE_VISIBLE",
+      "evidence": [
+       "APPLIANCE_VISIBLE",
+       "FUEL_VISIBLE"
+      ]
+     }
+    ],
+    "electricHeatSources": [],
+    "ventilation": {
+     "window": {
+      "observation": "OBSERVED_CLOSED",
+      "confidence": 0.85
+     },
+     "door": {
+      "observation": "OBSERVED_OPEN",
+      "confidence": 0.8
+     },
+     "ventilator": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     },
+     "exhaustFan": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     }
+    },
+    "sealingIndicators": [],
+    "fireExposure": [],
+    "textPresent": false
+   }
+  },
+  "d2085e959b6f172523ada68a628a1d40653a1bb70c28c1db3e71535267bcfa9a": {
+   "presetId": "PRE_GEYSER_BATHROOM",
+   "observation": {
+    "schemaVersion": "vision.v1",
+    "imageQuality": {
+     "usable": true,
+     "issues": []
+    },
+    "roomType": {
+     "value": "BATHROOM",
+     "confidence": 0.9
+    },
+    "roomSize": {
+     "value": "SMALL",
+     "confidence": 0.6
+    },
+    "combustionSources": [
+     {
+      "sourceId": "S1",
+      "sourceType": "GAS_GEYSER",
+      "presenceConfidence": 0.95,
+      "location": "INSIDE_ROOM",
+      "activeState": "INACTIVE_VISIBLE",
+      "evidence": [
+       "APPLIANCE_VISIBLE",
+       "FLUE_OR_CHIMNEY_VISIBLE"
+      ]
+     }
+    ],
+    "electricHeatSources": [],
+    "ventilation": {
+     "window": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.7
+     },
+     "door": {
+      "observation": "OBSERVED_OPEN",
+      "confidence": 0.8
+     },
+     "ventilator": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     },
+     "exhaustFan": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     }
+    },
+    "sealingIndicators": [],
+    "fireExposure": [],
+    "textPresent": true
+   }
+  },
+  "d08ee46b3e31ce31c4aaf7ab26a2db2f85babc6e5dfaeb00819857190928848b": {
+   "presetId": "PRE_ROOM_HEATER",
+   "observation": {
+    "schemaVersion": "vision.v1",
+    "imageQuality": {
+     "usable": true,
+     "issues": []
+    },
+    "roomType": {
+     "value": "BEDROOM",
+     "confidence": 0.9
+    },
+    "roomSize": {
+     "value": "MEDIUM",
+     "confidence": 0.6
+    },
+    "combustionSources": [
+     {
+      "sourceId": "S1",
+      "sourceType": "GAS_HEATER",
+      "presenceConfidence": 0.95,
+      "location": "INSIDE_ROOM",
+      "activeState": "INACTIVE_VISIBLE",
+      "evidence": [
+       "APPLIANCE_VISIBLE",
+       "GAS_CYLINDER_CONNECTED"
+      ]
+     }
+    ],
+    "electricHeatSources": [],
+    "ventilation": {
+     "window": {
+      "observation": "OBSERVED_CLOSED",
+      "confidence": 0.7
+     },
+     "door": {
+      "observation": "OBSERVED_OPEN",
+      "confidence": 0.8
+     },
+     "ventilator": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     },
+     "exhaustFan": {
+      "observation": "NOT_OBSERVED",
+      "confidence": 0.6
+     }
+    },
+    "sealingIndicators": [],
+    "fireExposure": [
+     {
+      "sourceRef": "S1",
+      "exposure": "CURTAIN_NEAR_HEAT",
+      "confidence": 0.6
+     }
+    ],
+    "textPresent": true
+   }
+  }
+ }
+}

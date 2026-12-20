@@ -689,6 +689,25 @@ Resources:
       Tier: Standard
       Tags: {app: band-kamra, env: !Ref Env, component: config}
 
+  ParamVisionProvider:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/vision/provider'
+      Type: String
+      Value: 'gemini'  # or 'bedrock'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
+  # The API key is not here: create /bk/{env}/gemini/apiKey by hand as a SecureString.
+  ParamGeminiModel:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/bk/${Env}/gemini/model'
+      Type: String
+      Value: 'gemini-3.8-flash'
+      Tier: Standard
+      Tags: {app: band-kamra, env: !Ref Env, component: config}
+
   ParamVisionTotalBudgetMs:
     Type: AWS::SSM::Parameter
     Properties:
