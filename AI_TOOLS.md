@@ -5,9 +5,8 @@
 | Tool | Purpose | Phase |
 |---|---|---|
 | Claude Code (Anthropic) | Drafted code, tests and handoff notes, reviewed and approved by M R Bharath | Foundation |
-| Claude Code (Anthropic) | Wrote the Gemini provider and preset cache, connected the frontend sign-in, room check and demo NightWatch screens, ran tests and deployments, wrote the new Hindi question texts (checked by a teammate who knows Hindi), and produced the README and demo video | Integration and submission |
+| Claude Code (Anthropic) | Wrote the Gemini provider and preset cache, connected the frontend sign-in, room check and demo NightWatch screens, ran tests and deployments, wrote the new Hindi question texts (checked by a teammate who knows Hindi), and produced the README and demo video (narration audio supplied by the team) | Integration and submission |
 | ChatGPT | Generated the three demo preset photos in `frontend/public/demo/` | Demo assets |
-| Amazon Polly (Kajal, neural) | Narration voice of the demo video | Submission |
 
 ## AI services inside the product
 
