@@ -4,14 +4,11 @@ import { AppLayout } from "./components/AppLayout";
 import { AfterFixPage } from "./pages/AfterFixPage";
 import { BedsidePage } from "./pages/BedsidePage";
 import { CheckInPage } from "./pages/CheckInPage";
-import { CheckPage } from "./pages/CheckPage";
-import { CheckResultPage } from "./pages/CheckResultPage";
-import { DemoPage } from "./pages/DemoPage";
+import { ManualCheckPage } from "./pages/ManualCheckPage";
 import { EmergencyPage } from "./pages/EmergencyPage";
 import { HomePage } from "./pages/HomePage";
 import { IncidentPage } from "./pages/IncidentPage";
 import { InvitePage } from "./pages/InvitePage";
-import { ManualCheckPage } from "./pages/ManualCheckPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { RescueCardPage } from "./pages/RescueCardPage";
 import { RoomDetailPage } from "./pages/RoomDetailPage";
@@ -20,6 +17,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { WatchPage } from "./pages/WatchPage";
 import { WatchStatusPage } from "./pages/WatchStatusPage";
 import type { LanguageCode } from "./types/api";
+import { LiveCheckPage, LiveDemoPage, LiveResultPage } from "./pages/LivePages";
 
 export function App() {
   const [language, setLanguage] = useState<LanguageCode>("en");
@@ -42,10 +40,10 @@ export function App() {
             path="/rooms/:roomId"
             element={<RoomDetailPage lang={language} />}
           />
-          <Route path="/check" element={<CheckPage lang={language} />} />
+          <Route path="/check" element={<LiveCheckPage lang={language} />} />
           <Route
             path="/checks/:checkId"
-            element={<CheckResultPage lang={language} />}
+            element={<LiveResultPage lang={language} />}
           />
           <Route
             path="/checks/:checkId/after-fix"
@@ -84,7 +82,7 @@ export function App() {
               />
             }
           />
-          <Route path="/demo" element={<DemoPage lang={language} />} />
+          <Route path="/demo" element={<LiveDemoPage lang={language} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
